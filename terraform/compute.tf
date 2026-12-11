@@ -84,7 +84,9 @@ resource "aws_instance" "web" {
   iam_instance_profile   = aws_iam_instance_profile.web.name
 
   user_data = templatefile("${path.module}/../cloud-init/web.yaml", merge(local.common, {
-    app_py = base64gzip(file("${path.module}/../app/web/app.py"))
+    app_py    = base64gzip(file("${path.module}/../app/web/app.py"))
+    llm_url   = local.llm_url
+    llm_model = var.llm_model
   }))
   user_data_replace_on_change = true
 

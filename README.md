@@ -14,7 +14,7 @@ The images live in S3. The feeder (like a camera) and the web app's Upload page 
 | Vision worker | `gb10.small`, private subnet | Ultralytics YOLO11n on the GPU (PyTorch with CUDA). It sends the labels to the LLM and stores the result |
 | LLM | `gb10.large`, private subnet | [Ollama](https://github.com/ollama/ollama) (the prebuilt `linux-arm64` release, nothing to compile) serving NVIDIA Nemotron 3 Nano 4B (4-bit GGUF) on an OpenAI-compatible API |
 | Results | RDS PostgreSQL 18, `db.t4g.micro` | One table, `results` |
-| Web app | `t4g.small`, public subnet | Flask: the latest results; a detail page with a box and confidence for each object; an archive that searches by date and label, shows each image once, and draws the boxes of the label you search for (each object links to it); an Upload page; an Architecture page |
+| Web app | `t4g.small`, public subnet | Flask: the latest results; a detail page with a box and confidence for each object above 40%, and a chat that asks the LLM about the scene; an archive that searches by date and label, shows each image once, and draws the boxes of the label you search for (each object links to it); an Upload page; an Architecture page |
 
 The private subnet reaches the internet through a NAT gateway, to download packages and model weights. The instances use S3 with credentials from their instance profile; nothing writes keys into user data. The vision worker can only read `captures/`; the web app can also write uploads to `captures/`.
 

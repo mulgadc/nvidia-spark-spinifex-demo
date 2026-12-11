@@ -122,7 +122,7 @@ resource "aws_security_group" "vision" {
 
 resource "aws_security_group" "llm" {
   name        = "${var.name}-llm"
-  description = "LLM: Ollama from the vision worker only"
+  description = "LLM: Ollama from the vision worker and the web app"
   vpc_id      = aws_vpc.main.id
 
   ingress {
@@ -131,6 +131,13 @@ resource "aws_security_group" "llm" {
     to_port         = 11434
     protocol        = "tcp"
     security_groups = [aws_security_group.vision.id]
+  }
+  ingress {
+    description     = "Ollama API for the chat on the result page"
+    from_port       = 11434
+    to_port         = 11434
+    protocol        = "tcp"
+    security_groups = [aws_security_group.web.id]
   }
   ingress {
     description     = "SSH from the jump host"

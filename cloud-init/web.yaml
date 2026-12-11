@@ -24,6 +24,8 @@ write_files:
       DB_NAME=${db_name}
       DB_USER=${db_user}
       DB_PASSWORD=${db_password}
+      LLM_URL=${llm_url}
+      LLM_MODEL=${llm_model}
   - path: /opt/spark-demo/app.py
     permissions: "0644"
     encoding: gz+b64
@@ -39,7 +41,7 @@ write_files:
       WorkingDirectory=/opt/spark-demo
       EnvironmentFile=/etc/spark-demo/env
       AmbientCapabilities=CAP_NET_BIND_SERVICE
-      ExecStart=/usr/bin/gunicorn --bind 0.0.0.0:80 --workers 3 --threads 4 app:app
+      ExecStart=/usr/bin/gunicorn --bind 0.0.0.0:80 --workers 3 --threads 4 --timeout 120 app:app
       Restart=always
       RestartSec=5
       [Install]

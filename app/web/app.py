@@ -12,19 +12,24 @@ import io
 import json
 import os
 import secrets
+import urllib.request
 import zlib
 from datetime import datetime, timezone
 from urllib.parse import quote
 
 import boto3
 import psycopg
-from flask import Flask, Response, abort, redirect, request
+from flask import Flask, Response, abort, jsonify, redirect, request
 from PIL import Image
 from werkzeug.utils import secure_filename
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_UPLOAD_PIXELS = 40_000_000
 GUIDE_URL = "https://docs.mulgadc.com/hardware/nvidia/spark/"
+# Detections at or below this confidence are not shown: they are mostly wrong.
+MIN_SCORE = 0.40
+CHAT_TURNS = 12          # messages of history sent to the LLM
+CHAT_MAX_CHARS = 1000    # length of one question
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
@@ -58,6 +63,20 @@ button{background:#76b900;color:#111;font-weight:600;border:0;cursor:pointer}
 .box{position:absolute;border:2px solid;box-sizing:border-box;border-radius:2px}
 .box span{position:absolute;left:-2px;top:-20px;font-size:12px;line-height:18px;padding:0 4px;color:#111;white-space:nowrap;font-weight:600}
 .error{background:#3a1d1d;border:1px solid #a33;border-radius:6px;padding:10px}
+.chat{margin-top:28px;max-width:820px;background:#1a1d24;border-radius:10px;padding:16px}
+.chat h3{margin:0 0 4px}
+.msgs{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow-y:auto;padding:12px 2px}
+.msg{max-width:80%;padding:9px 13px;border-radius:14px;line-height:1.45;white-space:pre-wrap;font-size:15px}
+.msg.user{align-self:flex-end;background:#76b900;color:#111;border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:#2a2f3a;border-bottom-left-radius:4px}
+.msg.wait{color:#9aa0a6;font-style:italic}
+.msg.err{background:#3a1d1d}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.chips button{background:#2a2f3a;color:#e6e6e6;font-weight:400;border-radius:14px;padding:5px 11px}
+.chips button:hover{background:#3a4150}
+.ask{display:flex;gap:8px}.ask input{flex:1;padding:10px 12px;font-size:15px;border-radius:8px}
+.ask button{border-radius:8px;padding:0 18px}
+.ask button:disabled{opacity:.5;cursor:default}
 .arch img{width:100%;background:#fff;border-radius:8px;padding:8px;box-sizing:border-box}
 """
 
@@ -91,6 +110,10 @@ def label_link(label, text=None):
             f'{html.escape(text or label)}</a>')
 
 
+def visible(labels):
+    return [x for x in labels if x["score"] > MIN_SCORE]
+
+
 def tags(labels):
     counts = {}
     for item in labels:
@@ -109,6 +132,7 @@ def cards(rows, label=None):
     out = []
     for row in rows:
         rid, taken, labels, scene = row[:4]
+        labels = visible(labels)
         seen = row[4] if len(row) > 4 else 1
         drawn = boxes([x for x in labels if x["label"] == label], captions=False) if label else ""
         again = f' · <span class="muted">uploaded {seen} times</span>' if seen > 1 else ""
@@ -149,8 +173,9 @@ def archive():
         where += " AND taken_at::date = %s"
         args.append(day)
     if label:
-        where += " AND labels @> %s::jsonb"
-        args.append(json.dumps([{"label": label}]))
+        where += (" AND jsonb_path_exists(labels, '$[*] ? (@.label == $l && @.score > $m)',"
+                  " jsonb_build_object('l', %s::text, 'm', %s::float8))")
+        args += [label, MIN_SCORE]
     # The same image uploaded again shows once: the latest result, and how many times it came in.
     sql = f"""SELECT id, taken_at, labels, scene, seen FROM (
                 SELECT DISTINCT ON (coalesce(sha256, s3_key)) id, taken_at, labels, scene,
@@ -191,6 +216,7 @@ def detail(rid):
     if not row:
         abort(404)
     key, taken, labels, scene, desc, actions, vm, lm, vms, lms = row
+    labels = visible(labels)
     rows = "".join(f"<tr><td>{label_link(x['label'])}</td><td>{pct(x['score'])}</td></tr>"
                    for x in sorted(labels, key=lambda x: -x["score"]))
     body = (f'<div class="photo"><img src="/img/{rid}" alt="">{boxes(labels)}</div>'
@@ -198,8 +224,102 @@ def detail(rid):
             f'<p>{html.escape(desc)}</p><p><strong>Suggested actions:</strong> {html.escape(actions)}</p>'
             f'<table><tr><th>Object (all images with it)</th><th>Confidence</th></tr>{rows}</table>'
             f'<p class="muted">Vision: {html.escape(vm)}, {vms} ms on the GPU. LLM: {html.escape(lm)}, {lms} ms.</p>'
-            f'<p><a href="/img/{rid}?download=1">Download the original</a></p>')
+            f'<p><a href="/img/{rid}?download=1">Download the original</a></p>' + chat_box(rid))
     return page(f"Result {rid}", body)
+
+
+CHAT_JS = """
+const msgs = document.getElementById('msgs'), form = document.getElementById('ask'),
+      q = document.getElementById('q'), send = form.querySelector('button'), history = [];
+function add(cls, text) {
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+  msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d;
+}
+async function ask(text) {
+  text = text.trim(); if (!text || send.disabled) return;
+  history.push({role: 'user', content: text}); add('user', text);
+  q.value = ''; send.disabled = true;
+  const wait = add('bot wait', 'Thinking on the GB10 GPU...');
+  try {
+    const r = await fetch(form.dataset.url, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                             body: JSON.stringify({messages: history})});
+    const j = await r.json(); wait.remove();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    history.push({role: 'assistant', content: j.reply}); add('bot', j.reply);
+  } catch (e) { wait.remove(); history.pop(); add('bot err', 'No answer: ' + e.message); }
+  send.disabled = false; q.focus();
+}
+form.addEventListener('submit', e => { e.preventDefault(); ask(q.value); });
+document.querySelectorAll('.chips button').forEach(b => b.addEventListener('click', () => ask(b.textContent)));
+"""
+
+CHAT_STARTERS = ("What should I check first?", "Is anyone at risk?", "Describe the scene in one line.",
+                 "What is probably happening next?")
+
+
+def chat_box(rid):
+    chips = "".join(f'<button type="button">{html.escape(t)}</button>' for t in CHAT_STARTERS)
+    return f"""<section class="chat"><h3>Ask about this scene</h3>
+<p class="muted">The LLM on the GB10 answers from the analysis above: the objects, their positions and the description. It does not see the image.</p>
+<div class="msgs" id="msgs"></div><div class="chips">{chips}</div>
+<form class="ask" id="ask" data-url="/r/{rid}/chat"><input id="q" maxlength="{CHAT_MAX_CHARS}" autocomplete="off"
+placeholder="Ask a question about this image"><button>Send</button></form></section><script>{CHAT_JS}</script>"""
+
+
+def where_in_image(box):
+    x1, y1, x2, y2 = box
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    h = "left" if cx < 1 / 3 else "right" if cx > 2 / 3 else "centre"
+    v = "top" if cy < 1 / 3 else "bottom" if cy > 2 / 3 else "middle"
+    return f"{v} {h}, {round((x2 - x1) * (y2 - y1) * 100)}% of the image"
+
+
+def chat_prompt(key, scene, desc, actions, labels):
+    objects = "\n".join(f"- {x['label']} {pct(x['score'])}" + (f", {where_in_image(x['box'])}" if x.get("box") else "")
+                         for x in sorted(labels, key=lambda x: -x["score"])) or "- nothing"
+    return f"""You help an operator who watches a camera. Answer questions about one image.
+You cannot see the image. Use only this analysis from an object detector and a describer:
+Image: {key}
+Scene: {scene}
+Description: {desc}
+Suggested actions: {actions}
+Objects found (label, confidence, position):
+{objects}
+The detector can miss objects or name them wrongly. When the analysis cannot answer, say so.
+Answer in plain text, no Markdown, in at most four short sentences."""
+
+
+@app.post("/r/<int:rid>/chat")
+def chat(rid):
+    msgs = (request.get_json(silent=True) or {}).get("messages")
+    if (not isinstance(msgs, list) or not msgs
+            or any(not isinstance(m, dict) or m.get("role") not in ("user", "assistant")
+                   or not isinstance(m.get("content"), str) or len(m["content"]) > CHAT_MAX_CHARS * 2 for m in msgs)
+            or msgs[-1]["role"] != "user" or not msgs[-1]["content"].strip()):
+        return jsonify(error="Send a question."), 400
+    with db() as conn:
+        row = conn.execute("SELECT s3_key, scene, description, actions, labels FROM results WHERE id = %s",
+                           (rid,)).fetchone()
+    if not row:
+        return jsonify(error="No such result."), 404
+    key, scene, desc, actions, labels = row
+    body = {
+        "model": os.environ["LLM_MODEL"],
+        "messages": [{"role": "system", "content": chat_prompt(key, scene, desc, actions, visible(labels))}]
+                    + [{"role": m["role"], "content": m["content"]} for m in msgs[-CHAT_TURNS:]],
+        "temperature": 0.4,
+        "max_tokens": 300,
+        "reasoning_effort": "none",
+    }
+    req = urllib.request.Request(f'{os.environ["LLM_URL"]}/v1/chat/completions', data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=100) as resp:
+            reply = json.load(resp)["choices"][0]["message"]["content"].strip()
+    except (OSError, ValueError, KeyError, IndexError) as err:
+        app.logger.warning("chat for result %s failed: %s", rid, err)
+        return jsonify(error="The LLM did not answer. Try again."), 502
+    return jsonify(reply=reply or "(no answer)")
 
 
 @app.get("/img/<int:rid>")

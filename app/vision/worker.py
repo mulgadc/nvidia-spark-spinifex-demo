@@ -20,6 +20,9 @@ from ultralytics import YOLO
 
 log = logging.getLogger("vision")
 
+# Detections at or below this confidence are dropped: they are mostly wrong.
+MIN_SCORE = 0.40
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS results (
     id           bigserial PRIMARY KEY,
@@ -165,6 +168,7 @@ def main():
                      "box": [round(float(v), 4) for v in b]}
                     for c, s, b in zip(result.boxes.cls.tolist(), result.boxes.conf.tolist(),
                                        result.boxes.xyxyn.tolist())
+                    if s > MIN_SCORE
                 ]
                 log.info("inference %s on %s (%s): %d objects in %d ms, GPU memory %d MiB",
                          key, result.boxes.data.device, gpu, len(labels), vision_ms,
