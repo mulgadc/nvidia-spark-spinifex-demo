@@ -144,8 +144,9 @@ def cards(rows, label=None):
 
 
 @app.errorhandler(psycopg.errors.UndefinedTable)
+@app.errorhandler(psycopg.errors.UndefinedColumn)
 def no_table(_err):
-    # The vision worker creates the table when it starts.
+    # The vision worker creates the table, and adds new columns, when it starts.
     return page("Latest", '<p class="muted">The vision worker is not ready yet. This page refreshes every 30 s.</p>',
                 refresh=30), 503
 
@@ -291,7 +292,8 @@ Answer in plain text, no Markdown, in at most four short sentences."""
 
 @app.post("/r/<int:rid>/chat")
 def chat(rid):
-    msgs = (request.get_json(silent=True) or {}).get("messages")
+    body = request.get_json(silent=True)
+    msgs = body.get("messages") if isinstance(body, dict) else None
     if (not isinstance(msgs, list) or not msgs
             or any(not isinstance(m, dict) or m.get("role") not in ("user", "assistant")
                    or not isinstance(m.get("content"), str) or len(m["content"]) > CHAT_MAX_CHARS * 2 for m in msgs)
@@ -303,7 +305,7 @@ def chat(rid):
     if not row:
         return jsonify(error="No such result."), 404
     key, scene, desc, actions, labels = row
-    body = {
+    req_body = {
         "model": os.environ["LLM_MODEL"],
         "messages": [{"role": "system", "content": chat_prompt(key, scene, desc, actions, visible(labels))}]
                     + [{"role": m["role"], "content": m["content"]} for m in msgs[-CHAT_TURNS:]],
@@ -311,15 +313,17 @@ def chat(rid):
         "max_tokens": 300,
         "reasoning_effort": "none",
     }
-    req = urllib.request.Request(f'{os.environ["LLM_URL"]}/v1/chat/completions', data=json.dumps(body).encode(),
+    req = urllib.request.Request(f'{os.environ["LLM_URL"]}/v1/chat/completions', data=json.dumps(req_body).encode(),
                                  headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=100) as resp:
-            reply = json.load(resp)["choices"][0]["message"]["content"].strip()
-    except (OSError, ValueError, KeyError, IndexError) as err:
+            reply = (json.load(resp)["choices"][0]["message"]["content"] or "").strip()
+        if not reply:
+            raise ValueError("empty reply")
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as err:
         app.logger.warning("chat for result %s failed: %s", rid, err)
         return jsonify(error="The LLM did not answer. Try again."), 502
-    return jsonify(reply=reply or "(no answer)")
+    return jsonify(reply=reply)
 
 
 @app.get("/img/<int:rid>")
