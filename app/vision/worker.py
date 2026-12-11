@@ -4,6 +4,7 @@ describe the scene, and store the result in PostgreSQL.
 Configuration comes from /etc/spark-demo/env (see cloud-init/vision.yaml).
 """
 
+import hashlib
 import io
 import json
 import logging
@@ -14,7 +15,7 @@ import urllib.request
 import boto3
 import psycopg
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from ultralytics import YOLO
 
 log = logging.getLogger("vision")
@@ -35,6 +36,8 @@ CREATE TABLE IF NOT EXISTS results (
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS results_taken_at ON results (taken_at DESC);
+ALTER TABLE results ADD COLUMN IF NOT EXISTS sha256 text;
+CREATE INDEX IF NOT EXISTS results_sha256 ON results (sha256);
 """
 
 PROMPT = """You are looking at a camera image through an object detector.
@@ -100,6 +103,17 @@ def describe(labels, llm_url, llm_model):
     return {k: str(out.get(k, "")) for k in ("scene", "description", "actions")}, model
 
 
+def backfill_sha256(db, s3, bucket):
+    # Rows stored before the sha256 column existed. The archive uses the hash
+    # to show the same image only once.
+    for rid, key in db.execute("SELECT id, s3_key FROM results WHERE sha256 IS NULL").fetchall():
+        try:
+            data = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+        except s3.exceptions.NoSuchKey:
+            continue
+        db.execute("UPDATE results SET sha256 = %s WHERE id = %s", (hashlib.sha256(data).hexdigest(), rid))
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     bucket, prefix = env("BUCKET"), "captures/"
@@ -119,6 +133,7 @@ def main():
 
     db = connect_db()
     db.execute(SCHEMA)
+    backfill_sha256(db, s3, bucket)
 
     # Keys that do not decode. They are skipped until the worker restarts, so
     # one bad capture does not stop the others.
@@ -134,7 +149,8 @@ def main():
                 try:
                     image = Image.open(io.BytesIO(data))
                     image.load()
-                    image = image.convert("RGB")
+                    # Turn the pixels the way the browser shows them, so the boxes match.
+                    image = ImageOps.exif_transpose(image).convert("RGB")
                 except (OSError, ValueError, Image.DecompressionBombError) as err:
                     log.warning("skip %s: not a readable image: %s", key, err)
                     unreadable.add(key)
@@ -160,11 +176,12 @@ def main():
 
                 db.execute(
                     """INSERT INTO results (s3_key, taken_at, labels, scene, description, actions,
-                                            vision_model, llm_model, vision_ms, llm_ms)
-                       VALUES (%s, coalesce(%s::timestamptz, now()), %s, %s, %s, %s, %s, %s, %s, %s)
+                                            vision_model, llm_model, vision_ms, llm_ms, sha256)
+                       VALUES (%s, coalesce(%s::timestamptz, now()), %s, %s, %s, %s, %s, %s, %s, %s, %s)
                        ON CONFLICT (s3_key) DO NOTHING""",
                     (key, taken_at_from_key(key), json.dumps(labels), text["scene"],
-                     text["description"], text["actions"], weights, used_model, vision_ms, llm_ms),
+                     text["description"], text["actions"], weights, used_model, vision_ms, llm_ms,
+                     hashlib.sha256(data).hexdigest()),
                 )
                 log.info("stored %s: scene=%r, LLM %d ms", key, text["scene"], llm_ms)
         except Exception:

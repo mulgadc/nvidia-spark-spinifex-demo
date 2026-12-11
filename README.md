@@ -14,7 +14,7 @@ The images live in S3. The feeder (like a camera) and the web app's Upload page 
 | Vision worker | `gb10.small`, private subnet | Ultralytics YOLO11n on the GPU (PyTorch with CUDA). It sends the labels to the LLM and stores the result |
 | LLM | `gb10.large`, private subnet | [Ollama](https://github.com/ollama/ollama) (the prebuilt `linux-arm64` release, nothing to compile) serving NVIDIA Nemotron 3 Nano 4B (4-bit GGUF) on an OpenAI-compatible API |
 | Results | RDS PostgreSQL 18, `db.t4g.micro` | One table, `results` |
-| Web app | `t4g.small`, public subnet | Flask: the latest results; a detail page with a box and confidence for each object; an archive that searches by date and label (each object links to it); an Upload page; an Architecture page |
+| Web app | `t4g.small`, public subnet | Flask: the latest results; a detail page with a box and confidence for each object; an archive that searches by date and label, shows each image once, and draws the boxes of the label you search for (each object links to it); an Upload page; an Architecture page |
 
 The private subnet reaches the internet through a NAT gateway, to download packages and model weights. The instances use S3 with credentials from their instance profile; nothing writes keys into user data. The vision worker can only read `captures/`; the web app can also write uploads to `captures/`.
 
@@ -64,7 +64,7 @@ app/feeder/feed.sh "$(tofu -chdir=terraform output -raw bucket)" --interval 5
 tofu -chdir=terraform output web_url
 ```
 
-To try your own image, open **Upload** in the web app: JPEG or PNG, up to 10 MB and 40 megapixels. It goes through the same pipeline as the feeder, and the page opens the result when it is ready (a few seconds). The web app has no login; it is a demo, open only to `operator_cidr`.
+To try your own image, open **Upload** in the web app: JPEG (including phone photos) or PNG, up to 10 MB and 40 megapixels. It goes through the same pipeline as the feeder, and the page opens the result when it is ready (a few seconds). The web app has no login; it is a demo, open only to `operator_cidr`.
 
 From another computer, forward a port through the Spark:
 

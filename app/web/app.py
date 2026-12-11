@@ -41,7 +41,10 @@ header a{color:#111;font-weight:600;text-decoration:none}
 main{padding:24px;max-width:1200px;margin:auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
 .card{background:#1a1d24;border-radius:8px;overflow:hidden}
-.card img{width:100%;height:170px;object-fit:cover;display:block}
+.thumb{height:170px;overflow:hidden;display:flex;justify-content:center;background:#000}
+.thumb .photo{height:100%;max-width:none}
+.thumb .photo img{height:100%;width:auto;max-width:none;border-radius:0}
+.thumb .box{border-width:3px}
 .card div{padding:10px 12px;font-size:14px}
 .card strong a{color:inherit;text-decoration:none}
 .muted{color:#9aa0a6;font-size:13px}
@@ -99,13 +102,19 @@ def pct(score):
     return f"{score * 100:.1f}%"
 
 
-def cards(rows):
+def cards(rows, label=None):
+    """A card for each row. With a label, the card draws the boxes of that label only."""
     if not rows:
         return '<p class="muted">No results yet. Run the feeder or upload an image.</p>'
     out = []
-    for rid, taken, labels, scene in rows:
-        out.append(f'<div class="card"><a href="/r/{rid}"><img src="/img/{rid}" loading="lazy" alt=""></a>'
-                   f'<div><strong><a href="/r/{rid}">{html.escape(scene)}</a></strong><br>'
+    for row in rows:
+        rid, taken, labels, scene = row[:4]
+        seen = row[4] if len(row) > 4 else 1
+        drawn = boxes([x for x in labels if x["label"] == label], captions=False) if label else ""
+        again = f' · <span class="muted">uploaded {seen} times</span>' if seen > 1 else ""
+        out.append(f'<div class="card"><a class="thumb" href="/r/{rid}"><span class="photo">'
+                   f'<img src="/img/{rid}" loading="lazy" alt="">{drawn}</span></a>'
+                   f'<div><strong><a href="/r/{rid}">{html.escape(scene)}</a></strong>{again}<br>'
                    f'<span class="muted">{taken:%Y-%m-%d %H:%M:%S} UTC</span><br>{tags(labels)}</div></div>')
     return '<div class="grid">' + "".join(out) + "</div>"
 
@@ -135,24 +144,32 @@ def latest():
 def archive():
     day = request.args.get("date", "").strip()
     label = request.args.get("label", "").strip()
-    sql, args = "SELECT id, taken_at, labels, scene FROM results WHERE true", []
+    where, args = "true", []
     if day:
-        sql += " AND taken_at::date = %s"
+        where += " AND taken_at::date = %s"
         args.append(day)
     if label:
-        sql += " AND labels @> %s::jsonb"
+        where += " AND labels @> %s::jsonb"
         args.append(json.dumps([{"label": label}]))
-    sql += " ORDER BY taken_at DESC LIMIT 200"
+    # The same image uploaded again shows once: the latest result, and how many times it came in.
+    sql = f"""SELECT id, taken_at, labels, scene, seen FROM (
+                SELECT DISTINCT ON (coalesce(sha256, s3_key)) id, taken_at, labels, scene,
+                       count(*) OVER (PARTITION BY coalesce(sha256, s3_key)) AS seen
+                FROM results WHERE {where}
+                ORDER BY coalesce(sha256, s3_key), taken_at DESC, id DESC) AS latest
+              ORDER BY taken_at DESC, id DESC LIMIT 200"""
     with db() as conn:
         rows = conn.execute(sql, args).fetchall()
     title = f"Images with {label}" if label else "Archive"
+    found = (f"{len(rows)} images; the boxes show each {html.escape(label)}" if label else f"{len(rows)} images")
     form = (f'<form><input type="date" name="date" value="{html.escape(day)}"> '
             f'<input name="label" placeholder="label, for example person" value="{html.escape(label)}"> '
-            f'<button>Search</button></form><p class="muted">{len(rows)} results (up to 200, most recent first)</p>')
-    return page(title, form + cards(rows))
+            f'<button>Search</button></form><p class="muted">{found} (up to 200, most recent first; '
+            f'an image uploaded more than once shows once)</p>')
+    return page(title, form + cards(rows, label or None))
 
 
-def boxes(labels):
+def boxes(labels, captions=True):
     out = []
     for item in labels:
         box = item.get("box")
@@ -160,8 +177,9 @@ def boxes(labels):
             continue
         x1, y1, x2, y2 = (v * 100 for v in box)
         c = colour(item["label"])
+        caption = f'<span style="background:{c}">{html.escape(item["label"])} {pct(item["score"])}</span>' if captions else ""
         out.append(f'<div class="box" style="left:{x1:.2f}%;top:{y1:.2f}%;width:{x2 - x1:.2f}%;height:{y2 - y1:.2f}%;'
-                   f'border-color:{c}"><span style="background:{c}">{html.escape(item["label"])} {pct(item["score"])}</span></div>')
+                   f'border-color:{c}" title="{html.escape(item["label"])} {pct(item["score"])}">{caption}</div>')
     return "".join(out)
 
 
@@ -203,7 +221,7 @@ def upload_form(error=""):
 <p>The image goes to the S3 bucket under <code>captures/</code>, the same as a camera image.
 The vision worker finds it, runs YOLO on the GB10 GPU, asks the LLM to describe the scene, and stores the result.</p>
 <form method="post" enctype="multipart/form-data">
-<input type="file" name="image" accept="image/jpeg,image/png" required> <button>Analyse</button></form>
+<input type="file" name="image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required> <button>Analyse</button></form>
 <p class="muted">JPEG or PNG, at most {MAX_UPLOAD_BYTES // 2**20} MB and {MAX_UPLOAD_PIXELS // 1_000_000} megapixels.
 There is no login: this is a demo. Uploads stay in the bucket until the demo is removed.</p>""")
 
@@ -219,22 +237,26 @@ def upload():
     if not f or not f.filename:
         return upload_form("Choose an image."), 400
     data = f.read()
+    # The file type comes from the magic bytes, not the name: .jpg, .jpeg and .JPG are all the same.
+    if data.startswith(b"\xff\xd8\xff"):
+        ext, ctype, pil_formats = ".jpg", "image/jpeg", ("JPEG", "MPO")
+    elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+        ext, ctype, pil_formats = ".png", "image/png", ("PNG",)
+    else:
+        return upload_form("Only JPEG and PNG images are accepted."), 400
     try:
-        img = Image.open(io.BytesIO(data))
-        fmt = img.format
-        if fmt not in ("JPEG", "PNG"):
-            return upload_form("Only JPEG and PNG images are accepted."), 400
+        # A phone JPEG with a second picture in it (an MPF segment, for example an HDR gain map) opens as MPO.
+        img = Image.open(io.BytesIO(data), formats=pil_formats)
         if img.width * img.height > MAX_UPLOAD_PIXELS:
             return upload_form(f"The image is larger than {MAX_UPLOAD_PIXELS // 1_000_000} megapixels."), 400
         img.load()  # decode all of it: a truncated or damaged file fails here
     except (OSError, ValueError, Image.DecompressionBombError):
         return upload_form("The file is not a complete JPEG or PNG image."), 400
 
-    ext = ".jpg" if fmt == "JPEG" else ".png"
     name = secure_filename(f.filename).rsplit(".", 1)[0][:60] or "upload"
     now = datetime.now(timezone.utc)
     key = f"captures/{now:%Y-%m-%d}/{now:%H%M%S}-{secrets.token_hex(4)}-{name}{ext}"
-    S3.put_object(Bucket=BUCKET, Key=key, Body=data, ContentType="image/jpeg" if fmt == "JPEG" else "image/png")
+    S3.put_object(Bucket=BUCKET, Key=key, Body=data, ContentType=ctype)
     return redirect(f"/wait?key={quote(key)}", code=303)
 
 
