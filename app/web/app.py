@@ -144,9 +144,8 @@ def cards(rows, label=None):
 
 
 @app.errorhandler(psycopg.errors.UndefinedTable)
-@app.errorhandler(psycopg.errors.UndefinedColumn)
 def no_table(_err):
-    # The vision worker creates the table, and adds new columns, when it starts.
+    # The vision worker creates the table when it starts.
     return page("Latest", '<p class="muted">The vision worker is not ready yet. This page refreshes every 30 s.</p>',
                 refresh=30), 503
 
@@ -185,7 +184,13 @@ def archive():
                 ORDER BY coalesce(sha256, s3_key), taken_at DESC, id DESC) AS latest
               ORDER BY taken_at DESC, id DESC LIMIT 200"""
     with db() as conn:
-        rows = conn.execute(sql, args).fetchall()
+        try:
+            rows = conn.execute(sql, args).fetchall()
+        except psycopg.errors.UndefinedColumn:
+            # An older table, before the worker adds sha256 at start: list every result.
+            conn.rollback()
+            rows = conn.execute(f"SELECT id, taken_at, labels, scene, 1 FROM results WHERE {where} "
+                                "ORDER BY taken_at DESC, id DESC LIMIT 200", args).fetchall()
     title = f"Images with {label}" if label else "Archive"
     found = (f"{len(rows)} images; the boxes show each {html.escape(label)}" if label else f"{len(rows)} images")
     form = (f'<form><input type="date" name="date" value="{html.escape(day)}"> '
