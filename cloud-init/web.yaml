@@ -1,0 +1,53 @@
+#cloud-config
+# Web app on a regular Arm instance: Flask under gunicorn on port 80.
+package_update: true
+packages:
+  - python3-flask
+  - python3-boto3
+  - python3-psycopg
+  - python3-pil
+  - gunicorn
+write_files:
+  - path: /usr/local/share/ca-certificates/spinifex.crt
+    permissions: "0644"
+    encoding: b64
+    content: ${ca_b64}
+  - path: /etc/spark-demo/env
+    permissions: "0600"
+    content: |
+      BUCKET=${bucket}
+      S3_ENDPOINT=${s3_url}
+      CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+      AWS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+      AWS_REGION=${region}
+      DB_HOST=${db_host}
+      DB_NAME=${db_name}
+      DB_USER=${db_user}
+      DB_PASSWORD=${db_password}
+  - path: /opt/spark-demo/app.py
+    permissions: "0644"
+    encoding: gz+b64
+    content: ${app_py}
+  - path: /etc/systemd/system/spark-web.service
+    content: |
+      [Unit]
+      Description=Spark demo web app
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      User=spark
+      WorkingDirectory=/opt/spark-demo
+      EnvironmentFile=/etc/spark-demo/env
+      AmbientCapabilities=CAP_NET_BIND_SERVICE
+      ExecStart=/usr/bin/gunicorn --bind 0.0.0.0:80 --workers 3 --threads 4 app:app
+      Restart=always
+      RestartSec=5
+      [Install]
+      WantedBy=multi-user.target
+runcmd:
+  - update-ca-certificates
+  - useradd --system --home-dir /opt/spark-demo --shell /usr/sbin/nologin spark
+  - chgrp spark /etc/spark-demo/env
+  - chmod 0640 /etc/spark-demo/env
+  - systemctl daemon-reload
+  - systemctl enable --now spark-web.service
