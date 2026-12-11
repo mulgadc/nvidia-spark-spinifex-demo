@@ -44,7 +44,8 @@ CREATE INDEX IF NOT EXISTS results_sha256 ON results (sha256);
 """
 
 PROMPT = """You are looking at a camera image through an object detector.
-The detector found these objects (label: count): {objects}.
+The detector found: {objects}.
+Use these counts exactly when you mention them.
 Reply with JSON only, with three string fields:
 "scene": a short name for the kind of place,
 "description": one or two sentences that describe what is probably happening,
@@ -78,11 +79,18 @@ def taken_at_from_key(key):
         return None
 
 
+def counted(name, n):
+    # "29 cars" is read correctly by a small model more often than "car: 29".
+    if n == 1 or name in ("sheep", "skis", "scissors"):
+        return f"{n} {name}"
+    return f"{n} {name}es" if name.endswith(("s", "sh", "ch")) else f"{n} {name}s"
+
+
 def describe(labels, llm_url, llm_model):
     counts = {}
     for item in labels:
         counts[item["label"]] = counts.get(item["label"], 0) + 1
-    objects = ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) or "nothing"
+    objects = ", ".join(counted(k, v) for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))) or "nothing"
     body = {
         "model": llm_model,
         "messages": [{"role": "user", "content": PROMPT.format(objects=objects)}],
