@@ -1,20 +1,20 @@
 # Image attribution
 
 All images are from Wikimedia Commons and are in the public domain or dedicated to it under CC0. They are resized to 1280 px wide.
-Files that were larger than 400 KB at 1280 px use the 960 px thumbnail: 04-city-street-bus-stop.jpg, 14-worksite-workers-on-truck.jpg, 15-worksite-riverside-excavator.jpg, 20-farm-cattle-roundup.jpg, 25-road-fuel-tanker-junction.jpg, 36-train-station-boarding.jpg, 40-train-rural-platform.jpg, 41-park-dog-picnic.jpg.
+Files that were larger than 400 KB at 1280 px use the 960 px thumbnail: 02-cityscape-avenue-traffic.jpg, 05-outdoors-dog-frisbee.jpg, 10-outdoors-beach-umbrellas.jpg, 14-worksite-workers-on-truck.jpg, 15-worksite-riverside-excavator.jpg, 20-farm-cattle-roundup.jpg, 25-road-fuel-tanker-junction.jpg, 36-train-station-boarding.jpg, 40-train-rural-platform.jpg, 41-park-dog-picnic.jpg.
 
 | File | Title on Commons | Author | Licence |
 | --- | --- | --- | --- |
-| 01-city-street-pedestrians-cars.jpg | [Traffic and pedestrians on Calle Velásquez near Catedral San Nicolás de Bari in Porlamar, Venezuela.jpg](https://commons.wikimedia.org/wiki/File:Traffic_and_pedestrians_on_Calle_Vel%C3%A1squez_near_Catedral_San_Nicol%C3%A1s_de_Bari_in_Porlamar,_Venezuela.jpg) | Wilfredo Rodríguez (Wilfredor) | CC0 |
-| 02-city-street-rickshaws-crowd.jpg | [Crowded New Delhi street (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Crowded_New_Delhi_street_%28Unsplash%29.jpg) | Igor Ovsyannykov igorovsyannykov | CC0 |
-| 03-city-street-crosswalk.jpg | [People crossing street (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:People_crossing_street_%28Unsplash%29.jpg) | Mike Petrucci mikepetrucci | CC0 |
-| 04-city-street-bus-stop.jpg | [Bus and Ferry Travel Day with Vision Australia City Hall Adelaide St Stop 20 Brisbane L1090430.jpg](https://commons.wikimedia.org/wiki/File:Bus_and_Ferry_Travel_Day_with_Vision_Australia_City_Hall_Adelaide_St_Stop_20_Brisbane_L1090430.jpg) | John Robert McPherson | CC0 |
-| 05-city-street-cyclist-dog.jpg | [Cyclist crossing a street, Quebec City.jpg](https://commons.wikimedia.org/wiki/File:Cyclist_crossing_a_street,_Quebec_City.jpg) | Wilfredo Rodríguez (Wilfredor) | CC0 |
-| 06-market-hall-produce-crowd.jpg | [Market Hall In Northern Paris Banlieue.jpg](https://commons.wikimedia.org/wiki/File:Market_Hall_In_Northern_Paris_Banlieue.jpg) | Ingolfson | Public domain |
-| 07-market-shopper-basket.jpg | [Shopping at the Market (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Shopping_at_the_Market_%28Unsplash%29.jpg) | Peter Hershey peterhershey | CC0 |
-| 08-market-street-motorbikes.jpg | [Riding Through The Market (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Riding_Through_The_Market_%28Unsplash%29.jpg) | Peter Hershey peterhershey | CC0 |
-| 09-market-fruit-stall.jpg | [Fruit Market (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Fruit_Market_%28Unsplash%29.jpg) | Redd Angelo reddangelo16 | CC0 |
-| 10-market-covered-walkway.jpg | [Queen Victoria Market walk (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Queen_Victoria_Market_walk_%28Unsplash%29.jpg) | Linda Xu rhindaxu | CC0 |
+| 01-cityscape-harbour-boats.jpg | [On Sydney harbour. (48156583991).jpg](https://commons.wikimedia.org/wiki/File:On_Sydney_harbour._(48156583991).jpg) | Bernard Spragg. NZ from Christchurch, New Zealand | CC0 |
+| 02-cityscape-avenue-traffic.jpg | [Traffic in New York City (50222223223).jpg](https://commons.wikimedia.org/wiki/File:Traffic_in_New_York_City_(50222223223).jpg) | Pierre Blaché from Paris, France | CC0 |
+| 03-cityscape-downtown-street.jpg | [Flinders St Station Melbourne. (20484830004).jpg](https://commons.wikimedia.org/wiki/File:Flinders_St_Station_Melbourne._(20484830004).jpg) | Bernard Spragg. NZ from Christchurch, New Zealand | CC0 |
+| 04-outdoors-lake-canoe.jpg | [Canoers on Lake Hanel.jpg](https://commons.wikimedia.org/wiki/File:Canoers_on_Lake_Hanel.jpg) | Liquidtash | CC0 |
+| 05-outdoors-dog-frisbee.jpg | [AustralianShepardFrisbee.jpg](https://commons.wikimedia.org/wiki/File:AustralianShepardFrisbee.jpg) | Hermankickass | CC0 |
+| 06-bikes-bike-lane.jpg | [Cyclists on the bike lane under the Minhocão, Avenida São João, São Paulo.jpg](https://commons.wikimedia.org/wiki/File:Cyclists_on_the_bike_lane_under_the_Minhoc%C3%A3o,_Avenida_S%C3%A3o_Jo%C3%A3o,_S%C3%A3o_Paulo.jpg) | Wilfredo Rodríguez (Wilfredor) | CC0 |
+| 07-bikes-mountain-trail.jpg | [Get-a-Ride Madeira MTB Enduro Trail Session.jpg](https://commons.wikimedia.org/wiki/File:Get-a-Ride_Madeira_MTB_Enduro_Trail_Session.jpg) | Getaridemadeira | CC0 |
+| 08-bikes-bike-rack-street.jpg | [Barcelona (28645550193).jpg](https://commons.wikimedia.org/wiki/File:Barcelona_(28645550193).jpg) | Nicolas Vigier from Spain | CC0 |
+| 09-outdoors-hikers-trail.jpg | [Backpackers (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Backpackers_(Unsplash).jpg) | Ashim D’Silva randomlies | CC0 |
+| 10-outdoors-beach-umbrellas.jpg | [La Tonnarella beach, Sorrento, 2010 (2).jpg](https://commons.wikimedia.org/wiki/File:La_Tonnarella_beach,_Sorrento,_2010_(2).jpg) | DimiTalen | CC0 |
 | 11-worksite-excavator-dump-truck.jpg | [An excavator empties its bucket into a waiting dump truck. (8f14fda3-31b2-4bc4-872d-dd0bfdcabc95).JPG](https://commons.wikimedia.org/wiki/File:An_excavator_empties_its_bucket_into_a_waiting_dump_truck._%288f14fda3-31b2-4bc4-872d-dd0bfdcabc95%29.JPG) | NPS Photo | Public domain |
 | 12-worksite-roadworks-crew.jpg | [Roadworks On Carlton Gore Road, Grafton.jpg](https://commons.wikimedia.org/wiki/File:Roadworks_On_Carlton_Gore_Road,_Grafton.jpg) | Ingolfson | Public domain |
 | 13-worksite-truck-unloading.jpg | [2009 Afghanistan; Road construction works.jpg](https://commons.wikimedia.org/wiki/File:2009_Afghanistan%3B_Road_construction_works.jpg) | Teddy Wade, U.S. Army | Public domain |
