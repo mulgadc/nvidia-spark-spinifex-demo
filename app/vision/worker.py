@@ -114,6 +114,26 @@ def describe(labels, llm_url, llm_model):
     return {k: str(out.get(k, "")) for k in ("scene", "description", "actions")}, model
 
 
+def warm_up(model, device, llm_url, llm_model):
+    # The first call of each model compiles CUDA kernels for the GB10 (YOLO about
+    # 6 s, a full LLM prompt about 25 s). Do it now, not on the first capture.
+    model.predict(Image.new("RGB", (640, 480)), device=device, verbose=False)
+    sample = [{"label": name, "score": 0.9, "box": [0, 0, 1, 1]} for name in ("person", "person", "car", "bicycle")]
+    deadline = time.monotonic() + 900
+    while True:
+        t0 = time.monotonic()
+        try:
+            describe(sample, llm_url, llm_model)
+        except (OSError, ValueError, KeyError) as err:
+            if time.monotonic() > deadline:
+                log.warning("LLM warm-up failed, the first capture will be slow: %s", err)
+                return
+            time.sleep(10)
+            continue
+        log.info("models warm: LLM answered in %d ms", int((time.monotonic() - t0) * 1000))
+        return
+
+
 def backfill_sha256(db, s3, bucket):
     # Rows stored before the sha256 column existed. The archive uses the hash
     # to show the same image only once.
@@ -141,6 +161,8 @@ def main():
     model.to(device)
     log.info("model %s loaded on %s (%s), torch %s, CUDA %s",
              weights, device, gpu, torch.__version__, torch.version.cuda)
+
+    warm_up(model, device, llm_url, llm_model)
 
     db = connect_db()
     db.execute(SCHEMA)

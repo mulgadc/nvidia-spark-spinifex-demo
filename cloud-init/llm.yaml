@@ -38,5 +38,3 @@ runcmd:
   - systemctl enable --now ollama.service
   - until curl -fsS -o /dev/null http://127.0.0.1:11434/api/version; do sleep 2; done
   - runuser -u ollama -- env HOME=/var/lib/ollama /usr/local/bin/ollama pull ${llm_model}
-  # The first request compiles the CUDA kernels for the GB10 (about a minute), so do it now.
-  - curl -fsS -o /dev/null -m 600 http://127.0.0.1:11434/api/generate -d '{"model":"${llm_model}","prompt":"hi","stream":false,"options":{"num_predict":1}}'

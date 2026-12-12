@@ -56,7 +56,7 @@ tofu init
 tofu apply
 ```
 
-`tofu apply` returns when the resources exist. The instances then install their software: the web app is ready in about a minute, and the vision worker and the LLM in about 4 minutes (they download PyTorch, Ollama and the models; the LLM also compiles its GPU kernels once).
+`tofu apply` returns when the resources exist. The instances then install their software: the web app is ready in about a minute, and the vision worker and the LLM in about 5 minutes. They download PyTorch, Ollama and the models, and the vision worker then sends one image through both models, so the GPU kernels are compiled before the first real image arrives.
 
 ## Feed images and open the web app
 
