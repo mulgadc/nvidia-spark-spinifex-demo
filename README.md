@@ -2,6 +2,8 @@
 
 This workbook deploys a small image pipeline on one [NVIDIA DGX Spark](https://www.nvidia.com/en-us/products/workstations/dgx-spark/) (GB10) that runs [Spinifex](https://github.com/mulgadc/spinifex), with OpenTofu and the AWS provider. Everything runs on the one box, through the AWS APIs.
 
+![The Latest page of the web app: street and market photos, each with its scene type, time and the objects found](docs/web-app.jpg)
+
 **It needs Spinifex in `pool` mode** (the NAT gateway and the public address of the web app come from the external pool). See the [NVIDIA Spark guide](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark) for the install.
 
 ![Architecture of the demo](docs/architecture.svg)
