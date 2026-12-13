@@ -7,6 +7,7 @@ Configuration comes from /etc/spark-demo/env (see cloud-init/vision.yaml).
 import hashlib
 import io
 import json
+import re
 import logging
 import os
 import time
@@ -69,14 +70,10 @@ def connect_db():
 
 
 def taken_at_from_key(key):
-    # captures/<YYYY-MM-DD>/<HHMMSS>-<random>-<name>
-    parts = key.split("/")
-    try:
-        day, rest = parts[1], parts[2]
-        hms = rest.split("-", 1)[0]
-        return f"{day}T{hms[0:2]}:{hms[2:4]}:{hms[4:6]}Z"
-    except (IndexError, ValueError):
-        return None
+    # captures/<YYYY-MM-DD>/<HHMMSS>-<random>-<name>; other keys, such as the
+    # samples, get the time they are processed.
+    m = re.fullmatch(r"captures/(\d{4}-\d{2}-\d{2})/(\d{2})(\d{2})(\d{2})-.+", key)
+    return f"{m[1]}T{m[2]}:{m[3]}:{m[4]}Z" if m else None
 
 
 def counted(name, n):

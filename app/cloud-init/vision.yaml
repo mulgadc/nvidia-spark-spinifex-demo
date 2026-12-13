@@ -1,0 +1,30 @@
+#cloud-config
+# Vision worker on a gb10 instance from the demo AMI, which has PyTorch with CUDA,
+# Ultralytics YOLO and the worker. This writes only the configuration.
+write_files:
+  - path: /usr/local/share/ca-certificates/spinifex.crt
+    permissions: "0644"
+    encoding: b64
+    content: ${ca_b64}
+  - path: /etc/spark-demo/env
+    permissions: "0600"
+    content: |
+      BUCKET=${bucket}
+      S3_ENDPOINT=${s3_url}
+      CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+      AWS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+      AWS_REGION=${region}
+      DB_HOST=${db_host}
+      DB_NAME=${db_name}
+      DB_USER=${db_user}
+      DB_PASSWORD=${db_password}
+      LLM_URL=${llm_url}
+      LLM_MODEL=${llm_model}
+      YOLO_MODEL=${yolo_model}
+      YOLO_CONFIG_DIR=/opt/spark-demo/.config
+runcmd:
+  - set -e
+  - update-ca-certificates
+  - chgrp spark /etc/spark-demo/env
+  - chmod 0640 /etc/spark-demo/env
+  - systemctl enable --now spark-vision.service

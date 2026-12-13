@@ -5,3 +5,4 @@
 *.pem
 crash.log
 __pycache__/
+/build/

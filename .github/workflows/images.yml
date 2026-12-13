@@ -1,0 +1,43 @@
+# Build the arm64 app images and push them to GHCR. Run it by hand, or push a
+# tag such as v1. The tag is the image tag that terraform/ecs and terraform/eks use.
+name: images
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Image tag, for example v1
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [llm, vision, web]
+    steps:
+      - uses: actions/checkout@v4
+      # The vision image unpacks several GB of CUDA wheels.
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache || true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: containers/${{ matrix.image }}/Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ghcr.io/mulgadc/spark-demo-${{ matrix.image }}:${{ inputs.version || github.ref_name }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}

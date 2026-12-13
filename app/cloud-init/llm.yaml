@@ -1,0 +1,9 @@
+#cloud-config
+# LLM on a gb10 instance from the demo AMI: Ollama with a 4-bit model on the GPU.
+# The driver is the host driver, mounted in by Spinifex.
+runcmd:
+  - set -e
+  - systemctl enable --now ollama.service
+  - until curl -fsS -o /dev/null http://127.0.0.1:11434/api/version; do sleep 2; done
+  # The AMI has the default model. Pull another model if llm_model names one.
+  - runuser -u ollama -- env HOME=/var/lib/ollama /usr/local/bin/ollama show '${llm_model}' >/dev/null || runuser -u ollama -- env HOME=/var/lib/ollama /usr/local/bin/ollama pull '${llm_model}'

@@ -2,34 +2,126 @@
 
 This workbook deploys a small image pipeline on one [NVIDIA DGX Spark](https://www.nvidia.com/en-us/products/workstations/dgx-spark/) (GB10) that runs [Spinifex](https://github.com/mulgadc/spinifex), with OpenTofu and the AWS provider. Everything runs on the one box, through the AWS APIs.
 
-![The Latest page of the web app: street and market photos, each with its scene type, time and the objects found](docs/web-app.jpg)
+![The Latest page of the web app: photos, each with its scene type, time and the objects found](docs/web-app.jpg)
 
-**It needs Spinifex in `pool` mode** (the NAT gateway and the public address of the web app come from the external pool). See the [NVIDIA Spark guide](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark) for the install.
+**It needs Spinifex in `pool` mode** (the NAT gateway and the public addresses come from the external pool). See the [NVIDIA Spark guide](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark) for the install.
 
 ![Architecture of the demo](docs/architecture.svg)
 
-The images live in S3. The feeder (like a camera) and the web app's Upload page put each image in the bucket under `captures/`; the vision worker ingests new images from there, and the web app reads them from there.
+The images live in S3. The feeder (like a camera) and the web app's Upload page put each image in the bucket under `captures/`. The vision worker runs YOLO on the GPU, sends the labels to the LLM, and stores the result in RDS PostgreSQL. The web app shows the results.
 
-| Part | Where | What |
-|---|---|---|
-| Feeder | your workstation | `app/feeder/feed.sh` uploads the sample images to `s3://<bucket>/captures/<date>/<time>-<random>-<name>` |
-| Vision worker | `gb10.small`, private subnet | Ultralytics YOLO11n on the GPU (PyTorch with CUDA). It sends the labels to the LLM and stores the result |
-| LLM | `gb10.large`, private subnet | [Ollama](https://github.com/ollama/ollama) (the prebuilt `linux-arm64` release, nothing to compile) serving NVIDIA Nemotron 3 Nano 4B (4-bit GGUF) on an OpenAI-compatible API |
-| Results | RDS PostgreSQL 18, `db.t4g.micro` | One table, `results` |
-| Web app | `t4g.small`, public subnet | Flask: the latest results; a detail page with a box and confidence for each object above 40%, and a chat that asks the LLM about the scene; an archive that searches by date and label, shows each image once, and draws the boxes of the label you search for (each object links to it); an Upload page; an Architecture page |
+## Choose how to deploy
 
-The private subnet reaches the internet through a NAT gateway, to download packages and model weights. The instances use S3 with credentials from their instance profile; nothing writes keys into user data. The vision worker can only read `captures/`; the web app can also write uploads to `captures/`.
+The app is the same in each mode. Only the compute changes.
 
-## Images used
+| Mode | How the app runs | Choose it when | Effort | Workbook | Spinifex setup |
+|---|---|---|---|---|---|
+| **EC2** | One instance for each service (LLM, vision, web), from the demo AMI. Each service is a systemd unit; no containers. | You want the simplest model. You can SSH to each part. | Low | [EC2.md](EC2.md) | [Spark guide, step 4](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#4-launch-gb10-instances-and-a-t4g-instance) |
+| **ECS** | ECS tasks from the app images on two `gb10.large` container instances. The GPU tasks use the host GPU through runc. The web task is behind an ALB. | You want managed containers without Kubernetes. | Medium | [ECS.md](ECS.md) | [Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10) |
+| **EKS** | Pods from the app images on a managed node group of `gb10.large` nodes. The web app is behind an ALB from the AWS Load Balancer Controller. | You use Kubernetes, or you want to learn the advanced path. | High | [EKS.md](EKS.md) | [Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10) |
+
+All three modes use the same VPC layout, the same S3 bucket and policies, and the same RDS PostgreSQL database (`db.t4g.micro`). Each mode has its own OpenTofu root and its own state, so you can deploy two modes next to each other if the Spark has capacity.
+
+```
+app/
+  vision/worker.py     the vision worker (all modes)
+  web/app.py           the web app (all modes)
+  feeder/feed.sh       uploads more images, like a camera (all modes)
+  install/             installs each service; the AMI and the images both use it
+  cloud-init/          configures the services on EC2 instances
+ami/build.sh           builds the demo AMI for EC2 (make ami)
+containers/            the app images for ECS and EKS (make images, .github/workflows/images.yml)
+terraform/
+  modules/             network, storage (S3 and IAM policies), database (RDS)
+  ec2/  ecs/  eks/     one root for each mode; eks/k8s/ is the second EKS stage
+tests/e2e.sh           deploys a mode, feeds sample images, checks the results, removes it
+```
+
+## Images to import
 
 | Use | Image |
 |---|---|
-| All three instances | Debian 13 arm64 (`spx admin images import --name debian-13-arm64`, AMI name `ami-debian-13-arm64`). The `gb10` instances use the host NVIDIA driver; the image has no driver |
-| RDS PostgreSQL | `spinifex-rds-postgres-arm64` (`spx admin images import --name spinifex-rds-postgres-arm64`), chosen by RDS for the `db.t4g` class |
+| RDS PostgreSQL (all modes) | `spinifex-rds-postgres-arm64` (`spx admin images import --name spinifex-rds-postgres-arm64`) |
+| EC2 instances | The demo AMI `spark-demo-v1-arm64` (see [EC2.md](EC2.md#import-the-demo-ami)) |
+| ECS container instances | The ECS GPU image for arm64 (tags `spinifex:managed-by=ecs`, `gpu-vendor=nvidia`) |
+| EKS nodes | The EKS GPU node image for arm64 (`ami_type = AL2023_ARM_64_NVIDIA`) |
+
+The `gb10` instances use the host NVIDIA driver. No image has a driver.
+
+ECS and EKS pull the app images from GHCR: `ghcr.io/mulgadc/spark-demo-llm`, `-vision` and `-web`. They hold the packages and the models, so a task starts without an install.
+
+## Prebuilt or built from source
+
+| | Prebuilt (recommended, the default) | Built from source |
+|---|---|---|
+| EC2 | Download the demo AMI and import it ([EC2.md](EC2.md#import-the-demo-ami)) | `make ami`, then import `build/spark-demo-<version>-arm64.qcow2` with the same command |
+| ECS, EKS | Nothing to do: the tasks and pods pull `ghcr.io/mulgadc/spark-demo-*` | `make images`, push them to a registry that the instances can reach, and set `image_repository` |
+
+The AMI and the images hold the app code, and both run the same scripts from `app/install/`, with the versions in `app/install/versions.env`. Build from source when you change the app, a version or a model.
+
+### Build the AMI
+
+On an arm64 host with KVM and libguestfs (the Spark works):
+
+```bash
+make ami VERSION=v2
+sudo spx admin images import --file build/spark-demo-v2-arm64.qcow2 --checksum build/spark-demo-v2-arm64.qcow2.sha256 \
+  --distro debian --version 13 --arch arm64 --boot-mode uefi --ami-name spark-demo-v2-arm64
+```
+
+Then set `ami_name = "spark-demo-v2-arm64"` in `terraform/ec2/terraform.tfvars`.
+
+### Build the images
+
+```bash
+make images VERSION=v2
+```
+
+Push them to a registry that the container instances and nodes can pull from without credentials, for example your own GHCR namespace (make each package public after the first push):
+
+```bash
+docker login ghcr.io
+make push-images VERSION=v2 REGISTRY=ghcr.io/<you>/spark-demo
+```
+
+Then set `image_repository = "ghcr.io/<you>/spark-demo"` and `image_tag = "v2"`.
+
+ECS can also pull from Spinifex ECR, as on AWS: create the repositories `spark-demo-llm`, `-vision` and `-web`, log Docker in with `aws ecr get-login-password`, push, and set `image_repository = "<gateway host:port>/spark-demo"`. The container instances pull with their instance role. EKS nodes on Spinifex do not pull from ECR yet, so use a public registry for EKS. The maintainers publish the prebuilt images with the `images` workflow (`.github/workflows/images.yml`) and the AMI with `make ami`.
+
+## Deploy
+
+On the Spark (or any host that reaches its endpoints), with the `spinifex` AWS profile. Replace `ec2` with `ecs` or `eks` for the other modes, and read the guide of the mode first.
+
+```bash
+git clone https://github.com/mulgadc/nvidia-spark-spinifex-demo
+cd nvidia-spark-spinifex-demo/terraform/ec2
+cp terraform.tfvars.example terraform.tfvars    # then set your LAN addresses
+export AWS_PROFILE=spinifex
+tofu init
+tofu apply
+```
+
+## Open the web app
+
+The deploy uploads the 50 sample images from `images/` to the bucket, so the web app shows results as soon as the vision worker starts. That takes a few minutes after the apply, while the services start and the GPU kernels compile. Open the web app (use `ecs` or `eks/k8s` for the other modes; the EKS output is `ingress_hostname`):
+
+```bash
+tofu -chdir=terraform/ec2 output web_url
+```
+
+To leave out the samples, set `preload_samples = false`.
+
+To send more images, like a camera, run the feeder from the top of the repository. It uploads the sample images again under new names, one every 5 seconds:
+
+```bash
+app/feeder/feed.sh "$(tofu -chdir=terraform/ec2 output -raw bucket)" --interval 5
+```
+
+To try your own image, open **Upload** in the web app: JPEG (including phone photos) or PNG, up to 10 MB and 40 megapixels. It goes through the same pipeline as the feeder. The web app has no login; it is a demo, open only to `operator_cidr`.
 
 ## GPU memory budget
 
-The CPU and the GPU share the Spark's memory, and GPU memory is not limited for each instance (see "Shared memory" in the guide). This demo uses (`nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv` on the Spark):
+The CPU and the GPU share the Spark's memory, and GPU memory is not limited for each instance (see "Shared memory" in the guide). The EC2 mode uses (`nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv` on the Spark):
 
 | Model | Instance | GPU memory |
 |---|---|---|
@@ -37,67 +129,33 @@ The CPU and the GPU share the Spark's memory, and GPU memory is not limited for 
 | Nemotron 3 Nano 4B, Q4_K_M, 4096-token context (Ollama) | `gb10.large` | 2,949 MiB |
 | **Total** | | **about 3.2 GiB** of the Spark's 128 GB |
 
-## Deploy
+## Test a mode
 
-On the Spark (or any host that reaches its endpoints), with the `spinifex` AWS profile:
+`tests/e2e.sh` tests one or more modes from start to end. For each mode it deploys a copy of the workbook under a separate name, waits for the 50 preloaded samples, feeds more images with `app/feeder/feed.sh`, and checks on the web app that every image was processed, with a scene from the LLM and the GPU and LLM timings. Then it removes the deployment. Its state is in a work directory, so it does not touch a deployment in your checkout.
 
 ```bash
-sudo spx admin images import --name debian-13-arm64
-sudo spx admin images import --name spinifex-rds-postgres-arm64
-
-git clone https://github.com/mulgadc/nvidia-spark-spinifex-demo
-cd nvidia-spark-spinifex-demo/terraform
-cat > terraform.tfvars <<'EOF'
-predastore_host = "192.168.86.101:8443"   # the Spark's LAN address
-operator_cidr   = "192.168.86.0/24"       # who may open the web app
-EOF
 export AWS_PROFILE=spinifex
-tofu init
-tofu apply
+TFVARS=$PWD/my.tfvars tests/e2e.sh ec2 ecs eks
 ```
 
-`tofu apply` returns when the resources exist. The instances then install their software: the web app is ready in about a minute, and the vision worker and the LLM in about 5 minutes. They download PyTorch, Ollama and the models, and the vision worker then sends one image through both models, so the GPU kernels are compiled before the first real image arrives.
-
-## Feed images and open the web app
-
-```bash
-cd ..
-app/feeder/feed.sh "$(tofu -chdir=terraform output -raw bucket)" --interval 5
-tofu -chdir=terraform output web_url
-```
-
-To try your own image, open **Upload** in the web app: JPEG (including phone photos) or PNG, up to 10 MB and 40 megapixels. It goes through the same pipeline as the feeder, and the page opens the result when it is ready (a few seconds). The web app has no login; it is a demo, open only to `operator_cidr`.
-
-From another computer, forward a port through the Spark:
-
-```bash
-ssh -L 8080:<web_public_ip>:80 <user>@<spark>
-# then open http://localhost:8080/
-```
-
-## Check that both models use the GPU
-
-```bash
-$(tofu -chdir=terraform output -raw ssh_vision) journalctl -u spark-vision | grep inference
-$(tofu -chdir=terraform output -raw ssh_llm) journalctl -u ollama | grep -i offloaded
-$(tofu -chdir=terraform output -raw ssh_llm) ollama ps     # PROCESSOR: 100% GPU
-```
+`TFVARS` needs `predastore_host`, `operator_cidr` and, for ECS, `gateway_url`. `COUNT` sets the number of images (default 5), and `KEEP=1` leaves the deployment up. The output uses `go test -v` markers, so a nightly job can turn it into a JUnit report with `go-junit-report`.
 
 ## Remove
 
 OpenTofu does not delete a bucket that has objects in it, so it never deletes images on its own. Removing the demo deletes every image in the bucket, **including the uploads**. Copy the ones you want to keep first:
 
 ```bash
-bucket=$(tofu -chdir=terraform output -raw bucket)
+bucket=$(tofu -chdir=terraform/ec2 output -raw bucket)
 aws s3 sync "s3://$bucket/captures/" ./captures-backup/    # optional: keep a copy
 aws s3 rm "s3://$bucket" --recursive                        # deletes every image
-tofu -chdir=terraform destroy
 ```
+
+Then remove the resources as the guide of the mode tells you. EKS has two stages, and you remove `k8s` first.
 
 ## Licences
 
 - The code in this repository: Apache-2.0.
-- Ultralytics YOLO is AGPL-3.0. The vision worker installs it with `pip` and does not copy its code.
-- NVIDIA Nemotron 3 Nano 4B: [NVIDIA Open Model License](https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16). The GGUF file is downloaded at boot from [unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF](https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF).
+- Ultralytics YOLO is AGPL-3.0. The demo AMI and the vision image include the unmodified `ultralytics` package from PyPI; its source is at [ultralytics/ultralytics](https://github.com/ultralytics/ultralytics).
+- NVIDIA Nemotron 3 Nano 4B: [NVIDIA Open Model License](https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16). The demo AMI and the LLM image include the GGUF file from [unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF](https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF).
 - Ollama: MIT.
 - Sample images: public domain or CC0, from Wikimedia Commons. See [images/ATTRIBUTION.md](images/ATTRIBUTION.md).
