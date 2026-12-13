@@ -37,8 +37,16 @@ resource "aws_iam_role" "instance" {
 resource "aws_iam_policy" "instance" {
   name = "${var.name}-instance"
   policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "ecs:*", Resource = "*" }]
+    Version = "2012-10-17"
+    Statement = [
+      { Effect = "Allow", Action = "ecs:*", Resource = "*" },
+      # The agent pulls ECR images with this role, as AmazonEC2ContainerServiceforEC2Role allows.
+      {
+        Effect   = "Allow"
+        Action   = ["ecr:GetAuthorizationToken", "ecr:BatchCheckLayerAvailability", "ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage"]
+        Resource = "*"
+      },
+    ]
   })
 }
 
