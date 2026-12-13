@@ -1,0 +1,3 @@
+predastore_host = "192.168.86.101:8443" # the Spark's LAN address
+operator_cidr   = "192.168.86.0/24"     # who may open the web app and the cluster API
+node_count      = 1                     # one gb10.large node fits next to other instances
