@@ -1,29 +1,9 @@
 #cloud-config
-# LLM on a gb10 instance: Ollama with a 4-bit model on the GPU. The driver is the
-# host driver, mounted in by Spinifex. Nothing is compiled.
-write_files:
-  - path: /etc/apt/apt.conf.d/80spark-demo
-    content: |
-      Acquire::ForceIPv4 "true";
-      Acquire::Retries "5";
-  - path: /usr/local/lib/spark-demo/install/versions.env
-    permissions: "0644"
-    encoding: gz+b64
-    content: ${install_versions}
-  - path: /usr/local/lib/spark-demo/install/llm.sh
-    permissions: "0755"
-    encoding: gz+b64
-    content: ${install_script}
+# LLM on a gb10 instance from the demo AMI: Ollama with a 4-bit model on the GPU.
+# The driver is the host driver, mounted in by Spinifex.
 runcmd:
   - set -e
-  # The demo AMI has the packages installed. On a plain Debian AMI, install them now.
-  - |
-    if [ ! -e /usr/local/lib/spark-demo/llm.installed ]; then
-      # The NAT gateway can need a few seconds after the instance starts.
-      timeout 300 sh -c 'until apt-get --error-on=any update; do sleep 5; done'
-      /usr/local/lib/spark-demo/install/llm.sh
-    fi
-  - systemctl daemon-reload
   - systemctl enable --now ollama.service
   - until curl -fsS -o /dev/null http://127.0.0.1:11434/api/version; do sleep 2; done
+  # The AMI has the default model. Pull another model if llm_model names one.
   - runuser -u ollama -- env HOME=/var/lib/ollama /usr/local/bin/ollama show '${llm_model}' >/dev/null || runuser -u ollama -- env HOME=/var/lib/ollama /usr/local/bin/ollama pull '${llm_model}'

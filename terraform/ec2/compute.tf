@@ -14,13 +14,6 @@ resource "local_file" "ssh_key" {
 }
 
 locals {
-  # The install scripts. The demo AMI has them run already; a plain Debian AMI
-  # runs them at first boot.
-  install = { for r in ["llm", "vision", "web"] : r => {
-    install_versions = base64gzip(file("${path.module}/../../app/install/versions.env"))
-    install_script   = base64gzip(file("${path.module}/../../app/install/${r}.sh"))
-  } }
-
   common = {
     ca_b64      = base64encode(local.ca_pem)
     bucket      = module.storage.bucket
@@ -45,9 +38,9 @@ resource "aws_instance" "llm" {
     volume_size = 30
   }
 
-  user_data = templatefile("${path.module}/../../app/cloud-init/llm.yaml", merge({
+  user_data = templatefile("${path.module}/../../app/cloud-init/llm.yaml", {
     llm_model = var.llm_model
-  }, local.install["llm"]))
+  })
   user_data_replace_on_change = true
 
   tags       = { Name = "${var.name}-llm" }
@@ -71,8 +64,7 @@ resource "aws_instance" "vision" {
     llm_url    = local.llm_url
     llm_model  = var.llm_model
     yolo_model = var.yolo_model
-    worker_py  = base64gzip(file("${path.module}/../../app/vision/worker.py"))
-  }, local.install["vision"]))
+  }))
   user_data_replace_on_change = true
 
   tags       = { Name = "${var.name}-vision" }
@@ -89,10 +81,9 @@ resource "aws_instance" "web" {
   iam_instance_profile   = aws_iam_instance_profile.web.name
 
   user_data = templatefile("${path.module}/../../app/cloud-init/web.yaml", merge(local.common, {
-    app_py    = base64gzip(file("${path.module}/../../app/web/app.py"))
     llm_url   = local.llm_url
     llm_model = var.llm_model
-  }, local.install["web"]))
+  }))
   user_data_replace_on_change = true
 
   tags       = { Name = "${var.name}-web" }

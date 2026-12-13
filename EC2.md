@@ -2,7 +2,7 @@
 
 To set up Spinifex and the `gb10` instances first, see the [NVIDIA Spark guide, step 4](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#4-launch-gb10-instances-and-a-t4g-instance).
 
-The first version of the demo, and the traditional model: each service runs on its own instance as a systemd unit, with no containers. The instances start from the demo AMI, which has the packages and the models installed. cloud-init writes only the configuration and the app code.
+The first version of the demo, and the traditional model: each service runs on its own instance as a systemd unit, with no containers. The instances start from the demo AMI, which has the packages, the models and the app code installed. cloud-init writes only the configuration.
 
 | Part | Where | What |
 |---|---|---|
@@ -16,7 +16,7 @@ The private subnet reaches the internet through a NAT gateway. The instances use
 
 ## Import the demo AMI
 
-The demo AMI is Debian 13 arm64 with `app/install/*.sh` run: PyTorch with CUDA, Ultralytics YOLO and its weights, Ollama and the Nemotron model, and Flask. Download it, check it, and import it:
+The demo AMI is Debian 13 arm64 with `app/install/*.sh` run: PyTorch with CUDA, Ultralytics YOLO and its weights, Ollama and the Nemotron model, and Flask. It also has the app code from `app/vision` and `app/web`, and a systemd unit for each service. Download it, check it, and import it:
 
 ```bash
 curl -fLO https://iso.mulgadc.com/demo/spark-demo-v1-arm64.qcow2
@@ -26,7 +26,7 @@ sudo spx admin images import --file spark-demo-v1-arm64.qcow2 --checksum spark-d
   --distro debian --version 13 --arch arm64 --boot-mode uefi --ami-name spark-demo-v1-arm64
 ```
 
-To build it yourself, run `make ami` (see "Build the AMI and the images" in the README). To use plain Debian instead, import `debian-13-arm64` and set `ami_name = "ami-debian-13-arm64"`: each instance then runs its install script at first boot, which takes about 5 minutes more.
+To build it yourself, for example after you change the app, run `make ami` (see "Prebuilt or built from source" in the README).
 
 ## Deploy
 

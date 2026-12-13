@@ -13,13 +13,24 @@ rm /var/tmp/ollama.tar.zst
 id ollama >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/ollama --shell /usr/sbin/nologin ollama
 
 # A temporary server pulls the model, so that the model is part of the image.
-as_ollama() { runuser -u ollama -- env HOME=/var/lib/ollama OLLAMA_HOST=127.0.0.1:11434 "$@"; }
+# setpriv execs the command, so $! below is the server itself and kill stops it.
+as_ollama() { setpriv --reuid=ollama --regid=ollama --init-groups env HOME=/var/lib/ollama OLLAMA_HOST=127.0.0.1:11434 "$@"; }
 as_ollama /usr/local/bin/ollama serve >/var/tmp/ollama-pull.log 2>&1 &
 server=$!
 until curl -fsS -o /dev/null http://127.0.0.1:11434/api/version; do sleep 1; done
 as_ollama /usr/local/bin/ollama pull "$LLM_MODEL"
 kill "$server"
 wait "$server" || true
+# The server can leave child processes. An image build cannot finish while they run.
+if command -v pkill >/dev/null; then
+    pkill -KILL -u ollama || true
+    n=0
+    while pgrep -u ollama >/dev/null; do
+        n=$((n + 1))
+        [ "$n" -lt 30 ] || { echo "llm.sh: ollama still runs" >&2; exit 1; }
+        sleep 1
+    done
+fi
 rm -f /var/tmp/ollama-pull.log
 
 mkdir -p /etc/systemd/system

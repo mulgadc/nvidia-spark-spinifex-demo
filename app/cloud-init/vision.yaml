@@ -1,11 +1,7 @@
 #cloud-config
-# Vision worker on a gb10 instance: PyTorch with CUDA and Ultralytics YOLO.
-# The instance uses the host NVIDIA driver; it installs no driver.
+# Vision worker on a gb10 instance from the demo AMI, which has PyTorch with CUDA,
+# Ultralytics YOLO and the worker. This writes only the configuration.
 write_files:
-  - path: /etc/apt/apt.conf.d/80spark-demo
-    content: |
-      Acquire::ForceIPv4 "true";
-      Acquire::Retries "5";
   - path: /usr/local/share/ca-certificates/spinifex.crt
     permissions: "0644"
     encoding: b64
@@ -26,30 +22,9 @@ write_files:
       LLM_MODEL=${llm_model}
       YOLO_MODEL=${yolo_model}
       YOLO_CONFIG_DIR=/opt/spark-demo/.config
-  - path: /opt/spark-demo/worker.py
-    permissions: "0644"
-    encoding: gz+b64
-    content: ${worker_py}
-  - path: /usr/local/lib/spark-demo/install/versions.env
-    permissions: "0644"
-    encoding: gz+b64
-    content: ${install_versions}
-  - path: /usr/local/lib/spark-demo/install/vision.sh
-    permissions: "0755"
-    encoding: gz+b64
-    content: ${install_script}
 runcmd:
   - set -e
-  # The demo AMI has the packages installed. On a plain Debian AMI, install them now.
-  - |
-    if [ ! -e /usr/local/lib/spark-demo/vision.installed ]; then
-      # The NAT gateway can need a few seconds after the instance starts.
-      timeout 300 sh -c 'until apt-get --error-on=any update; do sleep 5; done'
-      /usr/local/lib/spark-demo/install/vision.sh
-    fi
   - update-ca-certificates
   - chgrp spark /etc/spark-demo/env
   - chmod 0640 /etc/spark-demo/env
-  - chown spark:spark /opt/spark-demo/worker.py
-  - systemctl daemon-reload
   - systemctl enable --now spark-vision.service

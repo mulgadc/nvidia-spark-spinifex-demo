@@ -1,10 +1,7 @@
 #cloud-config
-# Web app on a regular Arm instance: Flask under gunicorn on port 80.
+# Web app on a regular Arm instance from the demo AMI, which has Flask, gunicorn
+# and the app. This writes only the configuration.
 write_files:
-  - path: /etc/apt/apt.conf.d/80spark-demo
-    content: |
-      Acquire::ForceIPv4 "true";
-      Acquire::Retries "5";
   - path: /usr/local/share/ca-certificates/spinifex.crt
     permissions: "0644"
     encoding: b64
@@ -23,30 +20,9 @@ write_files:
       DB_PASSWORD=${db_password}
       LLM_URL=${llm_url}
       LLM_MODEL=${llm_model}
-  - path: /opt/spark-demo/app.py
-    permissions: "0644"
-    encoding: gz+b64
-    content: ${app_py}
-  - path: /usr/local/lib/spark-demo/install/versions.env
-    permissions: "0644"
-    encoding: gz+b64
-    content: ${install_versions}
-  - path: /usr/local/lib/spark-demo/install/web.sh
-    permissions: "0755"
-    encoding: gz+b64
-    content: ${install_script}
 runcmd:
   - set -e
-  # The demo AMI has the packages installed. On a plain Debian AMI, install them now.
-  - |
-    if [ ! -e /usr/local/lib/spark-demo/web.installed ]; then
-      # The NAT gateway can need a few seconds after the instance starts.
-      timeout 300 sh -c 'until apt-get --error-on=any update; do sleep 5; done'
-      /usr/local/lib/spark-demo/install/web.sh
-    fi
   - update-ca-certificates
   - chgrp spark /etc/spark-demo/env
   - chmod 0640 /etc/spark-demo/env
-  - chown spark:spark /opt/spark-demo/app.py
-  - systemctl daemon-reload
   - systemctl enable --now spark-web.service

@@ -27,7 +27,7 @@ app/
   vision/worker.py     the vision worker (all modes)
   web/app.py           the web app (all modes)
   feeder/feed.sh       uploads more images, like a camera (all modes)
-  install/             installs each service: the AMI, the images and a plain Debian instance use it
+  install/             installs each service; the AMI and the images both use it
   cloud-init/          configures the services on EC2 instances
 ami/build.sh           builds the demo AMI for EC2 (make ami)
 containers/            the app images for ECS and EKS (make images, .github/workflows/images.yml)
@@ -54,10 +54,10 @@ ECS and EKS pull the app images from GHCR: `ghcr.io/mulgadc/spark-demo-llm`, `-v
 
 | | Prebuilt (recommended, the default) | Built from source |
 |---|---|---|
-| EC2 | Download the demo AMI from `iso.mulgadc.com` and import it ([EC2.md](EC2.md#import-the-demo-ami)) | `make ami`, then import `build/spark-demo-<version>-arm64.qcow2` with the same command |
+| EC2 | Download the demo AMI and import it ([EC2.md](EC2.md#import-the-demo-ami)) | `make ami`, then import `build/spark-demo-<version>-arm64.qcow2` with the same command |
 | ECS, EKS | Nothing to do: the tasks and pods pull `ghcr.io/mulgadc/spark-demo-*` | `make images`, push them to a registry that the instances can reach, and set `image_repository` |
 
-Both routes run the same scripts from `app/install/`, with the versions in `app/install/versions.env`. Build from source when you change the app, a version or a model.
+The AMI and the images hold the app code, and both run the same scripts from `app/install/`, with the versions in `app/install/versions.env`. Build from source when you change the app, a version or a model.
 
 ### Build the AMI
 
@@ -84,7 +84,9 @@ docker login ghcr.io
 make push-images VERSION=v2 REGISTRY=ghcr.io/<you>/spark-demo
 ```
 
-Then set `image_repository = "ghcr.io/<you>/spark-demo"` and `image_tag = "v2"`. The maintainers publish the prebuilt images with the `images` workflow (`.github/workflows/images.yml`) and the AMI with `make ami`.
+Then set `image_repository = "ghcr.io/<you>/spark-demo"` and `image_tag = "v2"`.
+
+ECS can also pull from Spinifex ECR, as on AWS: create the repositories `spark-demo-llm`, `-vision` and `-web`, log Docker in with `aws ecr get-login-password`, push, and set `image_repository = "<gateway host:port>/spark-demo"`. The container instances pull with their instance role. EKS nodes on Spinifex do not pull from ECR yet, so use a public registry for EKS. The maintainers publish the prebuilt images with the `images` workflow (`.github/workflows/images.yml`) and the AMI with `make ami`.
 
 ## Deploy
 

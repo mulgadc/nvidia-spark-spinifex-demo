@@ -1,8 +1,6 @@
-# Two ECS clusters, each with one gb10 container instance. The LLM cluster runs
-# Ollama with host networking, so the other tasks reach it on the LLM instance's
-# address. The app cluster runs the vision task (GPU, private subnet) and the
-# web task (public subnet, behind the load balancer), each with its own
-# interface (awsvpc).
+# Two ECS clusters, each with one gb10 container instance in the private subnet.
+# The LLM cluster runs Ollama. The app cluster runs the vision task (GPU) and the
+# web task, behind the load balancer. Every task uses host networking.
 
 resource "tls_private_key" "ssh" {
   algorithm = "ED25519"
@@ -168,7 +166,7 @@ resource "aws_ecs_task_definition" "llm" {
 
 resource "aws_ecs_task_definition" "vision" {
   family                   = "${var.name}-vision"
-  network_mode             = "awsvpc"
+  network_mode             = "host"
   requires_compatibilities = ["EC2"]
   task_role_arn            = aws_iam_role.reader.arn
 
@@ -185,7 +183,7 @@ resource "aws_ecs_task_definition" "vision" {
 
 resource "aws_ecs_task_definition" "web" {
   family                   = "${var.name}-web"
-  network_mode             = "awsvpc"
+  network_mode             = "host"
   requires_compatibilities = ["EC2"]
   task_role_arn            = aws_iam_role.web.arn
 
@@ -196,7 +194,7 @@ resource "aws_ecs_task_definition" "web" {
     memory       = 1024
     essential    = true
     environment  = local.common_env
-    portMappings = [{ containerPort = 80, protocol = "tcp" }]
+    portMappings = [{ containerPort = 80, hostPort = 80, protocol = "tcp" }]
   }])
 }
 
@@ -225,6 +223,14 @@ resource "aws_lb_target_group" "web" {
     timeout             = 5
     interval            = 10
   }
+}
+
+# The web task uses host networking on the app instance, so the target is the
+# instance address. Spinifex awsvpc tasks on gb10 cannot resolve names yet.
+resource "aws_lb_target_group_attachment" "web" {
+  target_group_arn = aws_lb_target_group.web.arn
+  target_id        = aws_instance.app.private_ip
+  port             = 80
 }
 
 resource "aws_lb_listener" "http" {
@@ -256,12 +262,6 @@ resource "aws_ecs_service" "vision" {
   desired_count   = 1
   launch_type     = "EC2"
 
-  network_configuration {
-    subnets          = [module.network.private_subnet_id]
-    security_groups  = [aws_security_group.vision.id]
-    assign_public_ip = false
-  }
-
   depends_on = [aws_instance.app, aws_iam_role_policy_attachment.reader, module.database]
 }
 
@@ -271,18 +271,6 @@ resource "aws_ecs_service" "web" {
   task_definition = aws_ecs_task_definition.web.arn
   desired_count   = 1
   launch_type     = "EC2"
-
-  network_configuration {
-    subnets          = [module.network.public_subnet_id]
-    security_groups  = [aws_security_group.web.id]
-    assign_public_ip = true
-  }
-
-  load_balancer {
-    target_group_arn = aws_lb_target_group.web.arn
-    container_name   = "web"
-    container_port   = 80
-  }
 
   depends_on = [aws_lb_listener.http, aws_instance.app, aws_iam_role_policy_attachment.web, module.storage, module.database]
 }

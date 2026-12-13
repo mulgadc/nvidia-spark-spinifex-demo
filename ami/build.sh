@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build the demo AMI: the Debian 13 arm64 cloud image with app/install/*.sh run.
+# Build the demo AMI: the Debian 13 arm64 cloud image with app/install/*.sh run
+# and the app code in /opt/spark-demo.
 # Run it on an arm64 Linux host with KVM and libguestfs (a DGX Spark works).
 # Output: $OUT/spark-demo-$VERSION-arm64.qcow2 and its .sha256 file.
 set -eu
@@ -26,6 +27,9 @@ virt-customize -a work.qcow2 --network --memsize 4096 --smp 4 \
     --run-command /usr/local/lib/spark-demo/install/web.sh \
     --run-command /usr/local/lib/spark-demo/install/vision.sh \
     --run-command /usr/local/lib/spark-demo/install/llm.sh \
+    --copy-in "$repo/app/vision/worker.py:/opt/spark-demo" \
+    --copy-in "$repo/app/web/app.py:/opt/spark-demo" \
+    --run-command 'chown spark:spark /opt/spark-demo/worker.py /opt/spark-demo/app.py' \
     --run-command 'cloud-init clean --logs' \
     --truncate /etc/machine-id
 
