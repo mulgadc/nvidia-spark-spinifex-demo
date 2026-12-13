@@ -45,9 +45,10 @@ tofu -chdir=terraform/ecs destroy -var-file=terraform.tfvars
 
 - **Instance role name.** Spinifex gives task roles only to a container instance whose role is named `ecsInstanceRole`. `ecs.tf` uses that name, so only one ECS deployment can exist in an account.
 - **Host networking.** On Spinifex, an `awsvpc` task on a `gb10` instance cannot resolve names yet, so every task uses host networking. The tasks share the security group of their instance, and the load balancer targets the app instance address.
-- **Upstream gateway MAC.** On a new VPC, NAT and IGW egress can hang until the router learns the upstream gateway MAC. Add a static MAC binding on the VPC gateway port on the Spinifex host if egress does not work:
+- **Upstream gateway MAC.** Only on Spinifex releases without the nexthop MAC fix (mulgadc/spinifex#2167): on a new VPC, NAT and IGW egress can hang until the router learns the upstream gateway MAC. Add a static MAC binding on the VPC gateway port on the Spinifex host if egress does not work:
 
   ```bash
+  ping -c 1 <lan-gateway-ip>
   ip neigh show <lan-gateway-ip>      # gives the gateway MAC
   sudo ovn-nbctl static-mac-binding-add gw-<vpc-id> <lan-gateway-ip> <gateway-mac>
   ```

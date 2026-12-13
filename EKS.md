@@ -52,9 +52,10 @@ tofu -chdir=terraform/eks destroy -var-file=terraform.tfvars
 - **Private endpoint subnet.** The nodes cannot reach a private endpoint in a different subnet. The cluster uses only the node subnet, so the endpoint is in the same subnet as the nodes.
 - **Node resolver.** The nodes use public DNS servers, so CoreDNS cannot resolve a name that only the VPC resolver knows. The `k8s` root adds the `coredns-custom` ConfigMap that forwards the database name to the VPC resolver, and restarts CoreDNS.
 - **GPU taint.** Pods without the toleration, for example metrics-server, stay Pending on a cluster with only GPU nodes. A namespace can then stay `Terminating` when you remove the workloads.
-- **Upstream gateway MAC.** On a new VPC, NAT egress can hang until the router learns the upstream gateway MAC. The symptom is that the node pods stay in `ContainerCreating`, because the node cannot pull the pause image. Add a static MAC binding on the VPC gateway port on the Spinifex host:
+- **Upstream gateway MAC.** Only on Spinifex releases without the nexthop MAC fix (mulgadc/spinifex#2167): on a new VPC, NAT egress can hang until the router learns the upstream gateway MAC. The symptom is that the node pods stay in `ContainerCreating`, because the node cannot pull the pause image. Add a static MAC binding on the VPC gateway port on the Spinifex host:
 
   ```bash
+  ping -c 1 <lan-gateway-ip>
   ip neigh show <lan-gateway-ip>      # gives the gateway MAC
   sudo ovn-nbctl static-mac-binding-add gw-<vpc-id> <lan-gateway-ip> <gateway-mac>
   ```
