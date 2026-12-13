@@ -1,0 +1,3 @@
+predastore_host = "192.168.86.101:8443"         # the Spark's LAN address
+gateway_url     = "https://192.168.86.101:9999" # the Spark's LAN address, for the ECS agent
+operator_cidr   = "192.168.86.0/24"             # who may open the web app
