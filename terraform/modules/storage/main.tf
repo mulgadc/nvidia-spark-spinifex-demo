@@ -1,6 +1,27 @@
-# One bucket. The feeder and the web app's upload page write captures/; the
-# vision worker only reads it. Credentials come from the instance profiles.
-# No force_destroy: OpenTofu never empties the bucket. See "Remove" in the README.
+# One bucket. The feeder and the web app's upload page write captures/, and the
+# vision worker only reads it. No force_destroy: OpenTofu never empties the
+# bucket. Each root gives the two policies to its own roles.
+
+terraform {
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+    }
+    random = {
+      source = "hashicorp/random"
+    }
+  }
+}
+
+variable "name" {
+  type        = string
+  description = "Prefix for every resource name."
+}
+
+variable "architecture_svg" {
+  type        = string
+  description = "Path of the architecture diagram that the web app shows."
+}
 
 resource "random_id" "bucket" {
   byte_length = 4
@@ -14,19 +35,9 @@ resource "aws_s3_bucket" "captures" {
 resource "aws_s3_object" "architecture" {
   bucket       = aws_s3_bucket.captures.bucket
   key          = "site/architecture.svg"
-  source       = "${path.module}/../docs/architecture.svg"
-  etag         = filemd5("${path.module}/../docs/architecture.svg")
+  source       = var.architecture_svg
+  etag         = filemd5(var.architecture_svg)
   content_type = "image/svg+xml"
-}
-
-data "aws_iam_policy_document" "assume_ec2" {
-  statement {
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "Service"
-      identifiers = ["ec2.amazonaws.com"]
-    }
-  }
 }
 
 data "aws_iam_policy_document" "read_captures" {
@@ -40,24 +51,9 @@ data "aws_iam_policy_document" "read_captures" {
   }
 }
 
-resource "aws_iam_role" "reader" {
-  name               = "${var.name}-reader"
-  assume_role_policy = data.aws_iam_policy_document.assume_ec2.json
-}
-
 resource "aws_iam_policy" "read_captures" {
   name   = "${var.name}-read-captures"
   policy = data.aws_iam_policy_document.read_captures.json
-}
-
-resource "aws_iam_role_policy_attachment" "reader" {
-  role       = aws_iam_role.reader.name
-  policy_arn = aws_iam_policy.read_captures.arn
-}
-
-resource "aws_iam_instance_profile" "reader" {
-  name = "${var.name}-reader"
-  role = aws_iam_role.reader.name
 }
 
 # The web app reads the images and the diagram, and writes uploads to captures/.
@@ -72,22 +68,23 @@ data "aws_iam_policy_document" "web" {
   }
 }
 
-resource "aws_iam_role" "web" {
-  name               = "${var.name}-web"
-  assume_role_policy = data.aws_iam_policy_document.assume_ec2.json
-}
-
 resource "aws_iam_policy" "web" {
   name   = "${var.name}-web"
   policy = data.aws_iam_policy_document.web.json
 }
 
-resource "aws_iam_role_policy_attachment" "web" {
-  role       = aws_iam_role.web.name
-  policy_arn = aws_iam_policy.web.arn
+output "bucket" {
+  value = aws_s3_bucket.captures.bucket
 }
 
-resource "aws_iam_instance_profile" "web" {
-  name = "${var.name}-web"
-  role = aws_iam_role.web.name
+output "architecture_object" {
+  value = aws_s3_object.architecture.id
+}
+
+output "read_captures_policy_arn" {
+  value = aws_iam_policy.read_captures.arn
+}
+
+output "web_policy_arn" {
+  value = aws_iam_policy.web.arn
 }

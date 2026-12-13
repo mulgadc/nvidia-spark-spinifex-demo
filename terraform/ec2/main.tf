@@ -40,10 +40,6 @@ provider "aws" {
   skip_credentials_validation = true
 }
 
-data "aws_availability_zones" "available" {
-  state = "available"
-}
-
 # One Debian 13 arm64 image for all three instances. A gb10 instance uses the
 # host NVIDIA driver, so the image needs no driver.
 data "aws_ami" "debian" {
@@ -62,9 +58,7 @@ data "aws_ami" "debian" {
 }
 
 locals {
-  az      = data.aws_availability_zones.available.names[0]
   ca_pem  = file(var.ca_cert_path)
   s3_url  = "https://${var.predastore_host}"
-  db_host = aws_db_instance.results.address
   llm_url = "http://${aws_instance.llm.private_ip}:11434"
 }

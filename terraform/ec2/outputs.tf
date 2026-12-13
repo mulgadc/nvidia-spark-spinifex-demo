@@ -7,7 +7,7 @@ output "web_public_ip" {
 }
 
 output "bucket" {
-  value = aws_s3_bucket.captures.bucket
+  value = module.storage.bucket
 }
 
 output "ssh_web" {
@@ -23,5 +23,5 @@ output "ssh_llm" {
 }
 
 output "feeder" {
-  value = "app/feeder/feed.sh ${aws_s3_bucket.captures.bucket}"
+  value = "app/feeder/feed.sh ${module.storage.bucket}"
 }
