@@ -1,5 +1,7 @@
 # EC2 mode
 
+To set up Spinifex and the `gb10` instances first, see the [NVIDIA Spark guide, step 4](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#4-launch-gb10-instances-and-a-t4g-instance).
+
 The first version of the demo. Each service runs on its own instance, and cloud-init installs it as a systemd unit.
 
 | Part | Where | What |

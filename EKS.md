@@ -1,5 +1,7 @@
 # EKS mode
 
+To set up Spinifex and the `gb10` instances first, see the [NVIDIA Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10).
+
 The pipeline runs as pods on an EKS managed node group of `gb10.large` GPU nodes. The bucket and the RDS database are the same as in the other modes.
 
 | Part | EKS shape |

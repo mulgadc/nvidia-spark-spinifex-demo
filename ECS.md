@@ -1,5 +1,7 @@
 # ECS mode
 
+To set up Spinifex and the `gb10` instances first, see the [NVIDIA Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10).
+
 The pipeline runs as ECS tasks on `gb10` container instances. The tasks get the host GPU through runc and the NVIDIA container toolkit. The bucket and the RDS database are the same as in the other modes.
 
 | Part | ECS shape |

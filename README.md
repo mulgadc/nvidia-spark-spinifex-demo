@@ -14,11 +14,11 @@ The images live in S3. The feeder (like a camera) and the web app's Upload page 
 
 The app is the same in each mode. Only the compute changes.
 
-| Mode | How the app runs | Choose it when | Effort | Guide |
-|---|---|---|---|---|
-| **EC2** | One instance for each service (LLM, vision, web). cloud-init installs each service as a systemd unit. | You want the simplest model. You can SSH to each part. | Low | [EC2.md](EC2.md) |
-| **ECS** | ECS tasks on two `gb10.large` container instances. The GPU tasks use the host GPU through runc. The web task is behind an ALB. | You want managed containers without Kubernetes. | Medium | [ECS.md](ECS.md) |
-| **EKS** | Pods on a managed node group of `gb10.large` nodes. The web app is behind an ALB from the AWS Load Balancer Controller. | You use Kubernetes, or you want to learn the advanced path. | High | [EKS.md](EKS.md) |
+| Mode | How the app runs | Choose it when | Effort | Workbook | Spinifex setup |
+|---|---|---|---|---|---|
+| **EC2** | One instance for each service (LLM, vision, web). cloud-init installs each service as a systemd unit. | You want the simplest model. You can SSH to each part. | Low | [EC2.md](EC2.md) | [Spark guide, step 4](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#4-launch-gb10-instances-and-a-t4g-instance) |
+| **ECS** | ECS tasks on two `gb10.large` container instances. The GPU tasks use the host GPU through runc. The web task is behind an ALB. | You want managed containers without Kubernetes. | Medium | [ECS.md](ECS.md) | [Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10) |
+| **EKS** | Pods on a managed node group of `gb10.large` nodes. The web app is behind an ALB from the AWS Load Balancer Controller. | You use Kubernetes, or you want to learn the advanced path. | High | [EKS.md](EKS.md) | [Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10) |
 
 All three modes use the same VPC layout, the same S3 bucket and policies, and the same RDS PostgreSQL database (`db.t4g.micro`). Each mode has its own OpenTofu root and its own state, so you can deploy two modes next to each other if the Spark has capacity.
 
@@ -32,6 +32,7 @@ app/
 terraform/
   modules/             network, storage (S3 and IAM policies), database (RDS)
   ec2/  ecs/  eks/     one root for each mode; eks/k8s/ is the second EKS stage
+tests/e2e.sh           deploys a mode, feeds sample images, checks the results, removes it
 ```
 
 ## Images to import
@@ -78,6 +79,17 @@ The CPU and the GPU share the Spark's memory, and GPU memory is not limited for 
 | YOLO11n (PyTorch) | `gb10.small` | 337 MiB |
 | Nemotron 3 Nano 4B, Q4_K_M, 4096-token context (Ollama) | `gb10.large` | 2,949 MiB |
 | **Total** | | **about 3.2 GiB** of the Spark's 128 GB |
+
+## Test a mode
+
+`tests/e2e.sh` tests one or more modes from start to end. For each mode it deploys a copy of the workbook under a separate name, feeds the sample images with `app/feeder/feed.sh`, and checks on the web app that each image was processed, with a scene from the LLM and the GPU and LLM timings. Then it removes the deployment. Its state is in a work directory, so it does not touch a deployment in your checkout.
+
+```bash
+export AWS_PROFILE=spinifex
+TFVARS=$PWD/my.tfvars tests/e2e.sh ec2 ecs eks
+```
+
+`TFVARS` needs `predastore_host`, `operator_cidr` and, for ECS, `gateway_url`. `COUNT` sets the number of images (default 5), and `KEEP=1` leaves the deployment up. The output uses `go test -v` markers, so a nightly job can turn it into a JUnit report with `go-junit-report`.
 
 ## Remove
 
