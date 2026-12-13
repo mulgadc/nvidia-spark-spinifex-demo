@@ -95,8 +95,9 @@ resource "aws_eks_cluster" "main" {
   role_arn = aws_iam_role.cluster.arn
   version  = var.k8s_version
 
+  # The private endpoint goes in the node subnet, so the nodes reach it directly.
   vpc_config {
-    subnet_ids              = [module.network.private_subnet_id, module.network.public_subnet_id]
+    subnet_ids              = [module.network.private_subnet_id]
     endpoint_public_access  = true
     endpoint_private_access = true
     public_access_cidrs     = [var.operator_cidr]

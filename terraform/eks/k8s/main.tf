@@ -96,6 +96,37 @@ resource "kubernetes_secret_v1" "app" {
   }
 }
 
+# --- VPC DNS -------------------------------------------------------------------
+
+# The node resolver has only public servers, so CoreDNS sends the database name
+# to the VPC resolver. The annotation restarts CoreDNS to load the new zone.
+resource "kubernetes_config_map_v1" "coredns_custom" {
+  metadata {
+    name      = "coredns-custom"
+    namespace = "kube-system"
+  }
+  data = {
+    "vpc.server" = <<-EOT
+      ${local.infra.db_host}:53 {
+        forward . 169.254.169.253
+      }
+    EOT
+  }
+}
+
+resource "kubernetes_annotations" "coredns_restart" {
+  api_version = "apps/v1"
+  kind        = "DaemonSet"
+  metadata {
+    name      = "coredns"
+    namespace = "kube-system"
+  }
+  template_annotations = {
+    "spark-demo/coredns-custom" = sha256(kubernetes_config_map_v1.coredns_custom.data["vpc.server"])
+  }
+  force = true
+}
+
 # --- LLM -----------------------------------------------------------------------
 
 resource "kubernetes_deployment_v1" "ollama" {
@@ -156,6 +187,8 @@ resource "kubernetes_service_v1" "ollama" {
 # --- Vision worker -----------------------------------------------------------------
 
 resource "kubernetes_deployment_v1" "vision" {
+  depends_on = [kubernetes_annotations.coredns_restart]
+
   metadata {
     name      = "vision"
     namespace = kubernetes_namespace_v1.spark.metadata[0].name
@@ -210,6 +243,8 @@ resource "kubernetes_deployment_v1" "vision" {
 # --- Web app -------------------------------------------------------------------------
 
 resource "kubernetes_deployment_v1" "web" {
+  depends_on = [kubernetes_annotations.coredns_restart]
+
   metadata {
     name      = "web"
     namespace = kubernetes_namespace_v1.spark.metadata[0].name
