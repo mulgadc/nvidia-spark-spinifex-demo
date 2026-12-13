@@ -26,7 +26,7 @@ All three modes use the same VPC layout, the same S3 bucket and policies, and th
 app/
   vision/worker.py     the vision worker (all modes)
   web/app.py           the web app (all modes)
-  feeder/feed.sh       uploads the sample images (all modes)
+  feeder/feed.sh       uploads more images, like a camera (all modes)
   cloud-init/          installs the services on EC2 instances
   containers/          starts the services in ECS tasks and EKS pods
 terraform/
@@ -59,13 +59,20 @@ tofu init
 tofu apply
 ```
 
-## Feed images and open the web app
+## Open the web app
 
-From the top of the repository:
+The deploy uploads the 50 sample images from `images/` to the bucket, so the web app shows results as soon as the vision worker starts. That takes a few minutes after the apply, while the worker installs its packages. Open the web app (use `ecs` or `eks/k8s` for the other modes; the EKS output is `ingress_hostname`):
+
+```bash
+tofu -chdir=terraform/ec2 output web_url
+```
+
+To leave out the samples, set `preload_samples = false`.
+
+To send more images, like a camera, run the feeder from the top of the repository. It uploads the sample images again under new names, one every 5 seconds:
 
 ```bash
 app/feeder/feed.sh "$(tofu -chdir=terraform/ec2 output -raw bucket)" --interval 5
-tofu -chdir=terraform/ec2 output web_url
 ```
 
 To try your own image, open **Upload** in the web app: JPEG (including phone photos) or PNG, up to 10 MB and 40 megapixels. It goes through the same pipeline as the feeder. The web app has no login; it is a demo, open only to `operator_cidr`.
@@ -82,7 +89,7 @@ The CPU and the GPU share the Spark's memory, and GPU memory is not limited for 
 
 ## Test a mode
 
-`tests/e2e.sh` tests one or more modes from start to end. For each mode it deploys a copy of the workbook under a separate name, feeds the sample images with `app/feeder/feed.sh`, and checks on the web app that each image was processed, with a scene from the LLM and the GPU and LLM timings. Then it removes the deployment. Its state is in a work directory, so it does not touch a deployment in your checkout.
+`tests/e2e.sh` tests one or more modes from start to end. For each mode it deploys a copy of the workbook under a separate name, waits for the 50 preloaded samples, feeds more images with `app/feeder/feed.sh`, and checks on the web app that every image was processed, with a scene from the LLM and the GPU and LLM timings. Then it removes the deployment. Its state is in a work directory, so it does not touch a deployment in your checkout.
 
 ```bash
 export AWS_PROFILE=spinifex

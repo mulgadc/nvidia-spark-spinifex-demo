@@ -78,3 +78,9 @@ variable "llm_model" {
   default     = "hf.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF:Q4_K_M"
   description = "Model that Ollama pulls at first start."
 }
+
+variable "preload_samples" {
+  type        = bool
+  default     = true
+  description = "Upload the 50 sample images at deploy, so the web app shows results without a feeder run."
+}

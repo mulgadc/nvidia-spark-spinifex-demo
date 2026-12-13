@@ -10,7 +10,8 @@
 #             use only give a warning.
 #   NAME      name prefix (default spark-e2e-<mode>). Keep it different from a
 #             live demo, because names in the VPC and the bucket use it.
-#   COUNT     sample images to feed (default 5, at most 50)
+#   COUNT     sample images to feed after the deploy (default 5, at most 50)
+#   PRELOAD   1 (default) deploys with the 50 sample images preloaded; 0 does not
 #   WAIT_MIN  minutes to wait for the web app, and again for the results (default 40)
 #   KEEP=1    leave the deployment up after the test
 #   WORK      work directory (default a new temporary directory)
@@ -25,6 +26,7 @@ set -uo pipefail
 REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 TOFU=${TOFU:-tofu}
 COUNT=${COUNT:-5}
+PRELOAD=${PRELOAD:-1}
 WAIT_MIN=${WAIT_MIN:-40}
 export AWS_PROFILE=${AWS_PROFILE:-spinifex}
 export S3_ENDPOINT=${S3_ENDPOINT:-https://127.0.0.1:8443}
@@ -46,7 +48,12 @@ tf() { "$TOFU" -chdir="$1" "${@:2}" -no-color; }
 copy_repo() {
     mkdir -p "$1"
     tar -C "$REPO" --exclude=.terraform --exclude='*.tfstate*' --exclude='*.pem' \
-        --exclude=terraform.tfvars --exclude=.git -cf - app images terraform | tar -C "$1" -xf -
+        --exclude=terraform.tfvars --exclude=.git -cf - app docs images terraform | tar -C "$1" -xf -
+}
+
+# bucket_of prints the bucket name of a root, or nothing when there is none.
+bucket_of() {
+    tf "$1" output -raw bucket 2>/dev/null | grep -E '^[a-z0-9][a-z0-9.-]{2,62}$'
 }
 
 # web_url prints the URL of the web app, or nothing while it is not known yet.
@@ -80,7 +87,12 @@ test_mode() {
     name=${NAME:-spark-e2e-$mode}
     root="$dir/terraform/$mode"
     copy_repo "$dir"
-    local vars=(-var-file="$TFVARS" -var "name=$name")
+    local preload=false expect=$COUNT
+    if [ "$PRELOAD" = 1 ]; then
+        preload=true
+        expect=$((COUNT + $(find "$REPO/images" -maxdepth 1 -name '*.jpg' | wc -l)))
+    fi
+    local vars=(-var-file="$TFVARS" -var "name=$name" -var "preload_samples=$preload")
 
     log "apply $mode as $name"
     tf "$root" init -input=false >/dev/null || { log "init failed"; return 1; }
@@ -89,7 +101,7 @@ test_mode() {
         tf "$root/k8s" init -input=false >/dev/null || { log "k8s init failed"; return 1; }
         tf "$root/k8s" apply -input=false -auto-approve || { log "k8s apply failed"; return 1; }
     fi
-    bucket=$(tf "$root" output -raw bucket)
+    bucket=$(bucket_of "$root")
 
     log "wait for the web app"
     have_web() { url=$(web_url "$mode" "$dir") && [ -n "$url" ] && [ -n "$(processed "$url")" ]; }
@@ -99,9 +111,9 @@ test_mode() {
     log "feed $COUNT sample images to $bucket"
     "$REPO/app/feeder/feed.sh" "$bucket" --count "$COUNT" || { log "the feeder failed"; return 1; }
 
-    log "wait for $COUNT results"
-    have_results() { n=$(processed "$url"); log "processed: ${n:-?}"; [ "${n:-0}" -ge "$COUNT" ]; }
-    until_ok have_results || { log "only ${n:-0} of $COUNT images were processed"; return 1; }
+    log "wait for $expect results (preloaded samples and fed images)"
+    have_results() { n=$(processed "$url"); log "processed: ${n:-?}"; [ "${n:-0}" -ge "$expect" ]; }
+    until_ok have_results || { log "only ${n:-0} of $expect images were processed"; return 1; }
 
     # One result must show a scene from the LLM, and both model timings.
     id=$(curl -s -m 20 "$url" | grep -o 'href="/r/[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -121,12 +133,14 @@ remove_mode() {
     if [ "$mode" = eks ]; then
         tf "$root/k8s" destroy -input=false -auto-approve || tf "$root/k8s" destroy -input=false -auto-approve
     fi
-    bucket=$(tf "$root" output -raw bucket 2>/dev/null)
+    local preload=false
+    [ "$PRELOAD" = 1 ] && preload=true
+    bucket=$(bucket_of "$root")
     if [ -n "$bucket" ]; then
         aws s3 rm "s3://$bucket" --recursive --only-show-errors --endpoint-url "$S3_ENDPOINT"
     fi
-    tf "$root" destroy -input=false -auto-approve -var-file="$TFVARS" -var "name=$name" ||
-        tf "$root" destroy -input=false -auto-approve -var-file="$TFVARS" -var "name=$name"
+    tf "$root" destroy -input=false -auto-approve -var-file="$TFVARS" -var "name=$name" -var "preload_samples=$preload" ||
+        tf "$root" destroy -input=false -auto-approve -var-file="$TFVARS" -var "name=$name" -var "preload_samples=$preload"
 }
 
 rc=0

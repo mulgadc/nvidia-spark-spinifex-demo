@@ -4,6 +4,7 @@ module "storage" {
   source           = "../modules/storage"
   name             = var.name
   architecture_svg = "${path.module}/../../docs/architecture.svg"
+  samples_dir      = var.preload_samples ? "${path.module}/../../images" : ""
 }
 
 data "aws_iam_policy_document" "assume_task" {

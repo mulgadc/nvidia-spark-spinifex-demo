@@ -5,6 +5,7 @@ module "storage" {
   source           = "../modules/storage"
   name             = var.name
   architecture_svg = "${path.module}/../../docs/architecture.svg"
+  samples_dir      = var.preload_samples ? "${path.module}/../../images" : ""
 }
 
 resource "aws_iam_role_policy_attachment" "node_read_captures" {

@@ -23,6 +23,12 @@ variable "architecture_svg" {
   description = "Path of the architecture diagram that the web app shows."
 }
 
+variable "samples_dir" {
+  type        = string
+  description = "Directory of sample JPEG images to upload to captures/samples/ at deploy, or an empty string for none."
+  default     = ""
+}
+
 resource "random_id" "bucket" {
   byte_length = 4
 }
@@ -38,6 +44,16 @@ resource "aws_s3_object" "architecture" {
   source       = var.architecture_svg
   etag         = filemd5(var.architecture_svg)
   content_type = "image/svg+xml"
+}
+
+# The sample images, so the web app has results without a feeder run.
+resource "aws_s3_object" "samples" {
+  for_each     = var.samples_dir == "" ? toset([]) : fileset(var.samples_dir, "*.jpg")
+  bucket       = aws_s3_bucket.captures.bucket
+  key          = "captures/samples/${each.value}"
+  source       = "${var.samples_dir}/${each.value}"
+  etag         = filemd5("${var.samples_dir}/${each.value}")
+  content_type = "image/jpeg"
 }
 
 data "aws_iam_policy_document" "read_captures" {
