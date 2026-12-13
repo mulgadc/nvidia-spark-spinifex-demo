@@ -40,8 +40,8 @@ variable "operator_cidr" {
 
 variable "ami_name" {
   type        = string
-  default     = "ami-debian-13-arm64"
-  description = "Name of the Debian 13 arm64 AMI (spx admin images import --name debian-13-arm64)."
+  default     = "spark-demo-v1-arm64"
+  description = "AMI for the three instances. The demo AMI has the packages and models installed (EC2.md). Set ami-debian-13-arm64 to install them at first boot instead."
 }
 
 variable "vision_instance_type" {

@@ -40,9 +40,9 @@ provider "aws" {
   skip_credentials_validation = true
 }
 
-# One Debian 13 arm64 image for all three instances. A gb10 instance uses the
-# host NVIDIA driver, so the image needs no driver.
-data "aws_ami" "debian" {
+# One arm64 image for all three instances: the demo AMI, or plain Debian 13.
+# A gb10 instance uses the host NVIDIA driver, so the image needs no driver.
+data "aws_ami" "app" {
   most_recent = true
   owners      = ["000000000000"]
 

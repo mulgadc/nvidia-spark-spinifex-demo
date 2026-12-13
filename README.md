@@ -16,9 +16,9 @@ The app is the same in each mode. Only the compute changes.
 
 | Mode | How the app runs | Choose it when | Effort | Workbook | Spinifex setup |
 |---|---|---|---|---|---|
-| **EC2** | One instance for each service (LLM, vision, web). cloud-init installs each service as a systemd unit. | You want the simplest model. You can SSH to each part. | Low | [EC2.md](EC2.md) | [Spark guide, step 4](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#4-launch-gb10-instances-and-a-t4g-instance) |
-| **ECS** | ECS tasks on two `gb10.large` container instances. The GPU tasks use the host GPU through runc. The web task is behind an ALB. | You want managed containers without Kubernetes. | Medium | [ECS.md](ECS.md) | [Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10) |
-| **EKS** | Pods on a managed node group of `gb10.large` nodes. The web app is behind an ALB from the AWS Load Balancer Controller. | You use Kubernetes, or you want to learn the advanced path. | High | [EKS.md](EKS.md) | [Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10) |
+| **EC2** | One instance for each service (LLM, vision, web), from the demo AMI. Each service is a systemd unit; no containers. | You want the simplest model. You can SSH to each part. | Low | [EC2.md](EC2.md) | [Spark guide, step 4](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#4-launch-gb10-instances-and-a-t4g-instance) |
+| **ECS** | ECS tasks from the app images on two `gb10.large` container instances. The GPU tasks use the host GPU through runc. The web task is behind an ALB. | You want managed containers without Kubernetes. | Medium | [ECS.md](ECS.md) | [Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10) |
+| **EKS** | Pods from the app images on a managed node group of `gb10.large` nodes. The web app is behind an ALB from the AWS Load Balancer Controller. | You use Kubernetes, or you want to learn the advanced path. | High | [EKS.md](EKS.md) | [Spark guide, step 6](https://github.com/mulgadc/spinifex/tree/dev/docs/hardware/nvidia/spark#6-run-ecs-and-eks-on-gb10) |
 
 All three modes use the same VPC layout, the same S3 bucket and policies, and the same RDS PostgreSQL database (`db.t4g.micro`). Each mode has its own OpenTofu root and its own state, so you can deploy two modes next to each other if the Spark has capacity.
 
@@ -27,8 +27,10 @@ app/
   vision/worker.py     the vision worker (all modes)
   web/app.py           the web app (all modes)
   feeder/feed.sh       uploads more images, like a camera (all modes)
-  cloud-init/          installs the services on EC2 instances
-  containers/          starts the services in ECS tasks and EKS pods
+  install/             installs each service: the AMI, the images and a plain Debian instance use it
+  cloud-init/          configures the services on EC2 instances
+ami/build.sh           builds the demo AMI for EC2 (make ami)
+containers/            the app images for ECS and EKS (make images, .github/workflows/images.yml)
 terraform/
   modules/             network, storage (S3 and IAM policies), database (RDS)
   ec2/  ecs/  eks/     one root for each mode; eks/k8s/ is the second EKS stage
@@ -40,11 +42,49 @@ tests/e2e.sh           deploys a mode, feeds sample images, checks the results, 
 | Use | Image |
 |---|---|
 | RDS PostgreSQL (all modes) | `spinifex-rds-postgres-arm64` (`spx admin images import --name spinifex-rds-postgres-arm64`) |
-| EC2 instances | Debian 13 arm64 (`spx admin images import --name debian-13-arm64`) |
+| EC2 instances | The demo AMI `spark-demo-v1-arm64` (see [EC2.md](EC2.md#import-the-demo-ami)) |
 | ECS container instances | The ECS GPU image for arm64 (tags `spinifex:managed-by=ecs`, `gpu-vendor=nvidia`) |
 | EKS nodes | The EKS GPU node image for arm64 (`ami_type = AL2023_ARM_64_NVIDIA`) |
 
 The `gb10` instances use the host NVIDIA driver. No image has a driver.
+
+ECS and EKS pull the app images from GHCR: `ghcr.io/mulgadc/spark-demo-llm`, `-vision` and `-web`. They hold the packages and the models, so a task starts without an install.
+
+## Prebuilt or built from source
+
+| | Prebuilt (recommended, the default) | Built from source |
+|---|---|---|
+| EC2 | Download the demo AMI from `iso.mulgadc.com` and import it ([EC2.md](EC2.md#import-the-demo-ami)) | `make ami`, then import `build/spark-demo-<version>-arm64.qcow2` with the same command |
+| ECS, EKS | Nothing to do: the tasks and pods pull `ghcr.io/mulgadc/spark-demo-*` | `make images`, push them to a registry that the instances can reach, and set `image_repository` |
+
+Both routes run the same scripts from `app/install/`, with the versions in `app/install/versions.env`. Build from source when you change the app, a version or a model.
+
+### Build the AMI
+
+On an arm64 host with KVM and libguestfs (the Spark works):
+
+```bash
+make ami VERSION=v2
+sudo spx admin images import --file build/spark-demo-v2-arm64.qcow2 --checksum build/spark-demo-v2-arm64.qcow2.sha256 \
+  --distro debian --version 13 --arch arm64 --boot-mode uefi --ami-name spark-demo-v2-arm64
+```
+
+Then set `ami_name = "spark-demo-v2-arm64"` in `terraform/ec2/terraform.tfvars`.
+
+### Build the images
+
+```bash
+make images VERSION=v2
+```
+
+Push them to a registry that the container instances and nodes can pull from without credentials, for example your own GHCR namespace (make each package public after the first push):
+
+```bash
+docker login ghcr.io
+make push-images VERSION=v2 REGISTRY=ghcr.io/<you>/spark-demo
+```
+
+Then set `image_repository = "ghcr.io/<you>/spark-demo"` and `image_tag = "v2"`. The maintainers publish the prebuilt images with the `images` workflow (`.github/workflows/images.yml`) and the AMI with `make ami`.
 
 ## Deploy
 
@@ -61,7 +101,7 @@ tofu apply
 
 ## Open the web app
 
-The deploy uploads the 50 sample images from `images/` to the bucket, so the web app shows results as soon as the vision worker starts. That takes a few minutes after the apply, while the worker installs its packages. Open the web app (use `ecs` or `eks/k8s` for the other modes; the EKS output is `ingress_hostname`):
+The deploy uploads the 50 sample images from `images/` to the bucket, so the web app shows results as soon as the vision worker starts. That takes a few minutes after the apply, while the services start and the GPU kernels compile. Open the web app (use `ecs` or `eks/k8s` for the other modes; the EKS output is `ingress_hostname`):
 
 ```bash
 tofu -chdir=terraform/ec2 output web_url
@@ -113,7 +153,7 @@ Then remove the resources as the guide of the mode tells you. EKS has two stages
 ## Licences
 
 - The code in this repository: Apache-2.0.
-- Ultralytics YOLO is AGPL-3.0. The vision worker installs it with `pip` and does not copy its code.
-- NVIDIA Nemotron 3 Nano 4B: [NVIDIA Open Model License](https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16). The GGUF file is downloaded at boot from [unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF](https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF).
+- Ultralytics YOLO is AGPL-3.0. The demo AMI and the vision image include the unmodified `ultralytics` package from PyPI; its source is at [ultralytics/ultralytics](https://github.com/ultralytics/ultralytics).
+- NVIDIA Nemotron 3 Nano 4B: [NVIDIA Open Model License](https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16). The demo AMI and the LLM image include the GGUF file from [unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF](https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF).
 - Ollama: MIT.
 - Sample images: public domain or CC0, from Wikimedia Commons. See [images/ATTRIBUTION.md](images/ATTRIBUTION.md).

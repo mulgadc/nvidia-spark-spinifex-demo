@@ -67,16 +67,22 @@ variable "db_password" {
   description = "Master password of the results database. Empty: tofu generates one."
 }
 
-variable "yolo_model" {
+variable "image_repository" {
   type        = string
-  default     = "yolo11n.pt"
-  description = "Ultralytics detection weights. Downloaded at first start."
+  default     = "ghcr.io/mulgadc/spark-demo"
+  description = "Prefix of the app images: <prefix>-llm, <prefix>-vision and <prefix>-web."
+}
+
+variable "image_tag" {
+  type        = string
+  default     = "v1"
+  description = "Tag of the app images (make images VERSION=<tag>)."
 }
 
 variable "llm_model" {
   type        = string
   default     = "hf.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF:Q4_K_M"
-  description = "Model that Ollama pulls at first start."
+  description = "Model in the LLM image. Change it only together with app/install/versions.env."
 }
 
 variable "preload_samples" {

@@ -39,8 +39,8 @@ output "llm_model" {
   value = var.llm_model
 }
 
-output "yolo_model" {
-  value = var.yolo_model
+output "images" {
+  value = { for k in ["llm", "vision", "web"] : k => "${var.image_repository}-${k}:${var.image_tag}" }
 }
 
 output "feeder" {

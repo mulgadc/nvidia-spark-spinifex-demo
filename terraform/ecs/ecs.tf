@@ -123,9 +123,8 @@ resource "aws_instance" "app" {
 # --- Tasks ---------------------------------------------------------------------
 
 locals {
-  # Runs the task's boot script, logs it to /var/log/boot.log in the container,
-  # and keeps a failed task alive so its log can be read.
-  boot_cmd = "printf '%s' \"$BOOT\" | base64 -d | gunzip > /boot.sh; sh -x /boot.sh > /var/log/boot.log 2>&1 || exec sleep infinity"
+  # The images hold the app, its packages and the models (containers/*/Dockerfile).
+  image = { for k in ["llm", "vision", "web"] : k => "${var.image_repository}-${k}:${var.image_tag}" }
 
   common_env = [
     { name = "CA_B64", value = base64encode(local.ca_pem) },
@@ -149,18 +148,11 @@ resource "aws_ecs_task_definition" "llm" {
   requires_compatibilities = ["EC2"]
 
   container_definitions = jsonencode([{
-    name      = "ollama"
-    image     = "docker.io/library/debian:trixie-slim"
-    cpu       = 1024
-    memory    = 6144
-    essential = true
-    command   = ["sh", "-c", local.boot_cmd]
-    environment = [
-      { name = "BOOT", value = base64gzip(file("${path.module}/../../app/containers/llm.sh")) },
-      { name = "OLLAMA_VERSION", value = "v0.40.21" },
-      { name = "OLLAMA_SHA256", value = "3c1ea88ea926ff2996ded5d2062a4fca3cccde198b2b3997603b10d121a8be67" },
-      { name = "LLM_MODEL", value = var.llm_model },
-    ]
+    name                 = "ollama"
+    image                = local.image["llm"]
+    cpu                  = 1024
+    memory               = 6144
+    essential            = true
     portMappings         = [{ containerPort = 11434, hostPort = 11434, protocol = "tcp" }]
     resourceRequirements = [{ type = "GPU", value = "1" }]
   }])
@@ -173,18 +165,12 @@ resource "aws_ecs_task_definition" "vision" {
   task_role_arn            = aws_iam_role.reader.arn
 
   container_definitions = jsonencode([{
-    name      = "vision"
-    image     = "docker.io/library/python:3.13-slim-trixie"
-    cpu       = 1024
-    memory    = 5120
-    essential = true
-    command   = ["sh", "-c", local.boot_cmd]
-    environment = concat(local.common_env, [
-      { name = "BOOT", value = base64gzip(file("${path.module}/../../app/containers/vision.sh")) },
-      { name = "WORKER_PY", value = base64gzip(file("${path.module}/../../app/vision/worker.py")) },
-      { name = "YOLO_MODEL", value = var.yolo_model },
-      { name = "YOLO_CONFIG_DIR", value = "/app/.config" },
-    ])
+    name                 = "vision"
+    image                = local.image["vision"]
+    cpu                  = 1024
+    memory               = 5120
+    essential            = true
+    environment          = local.common_env
     resourceRequirements = [{ type = "GPU", value = "1" }]
   }])
 }
@@ -196,16 +182,12 @@ resource "aws_ecs_task_definition" "web" {
   task_role_arn            = aws_iam_role.web.arn
 
   container_definitions = jsonencode([{
-    name      = "web"
-    image     = "docker.io/library/python:3.13-slim-trixie"
-    cpu       = 512
-    memory    = 1024
-    essential = true
-    command   = ["sh", "-c", local.boot_cmd]
-    environment = concat(local.common_env, [
-      { name = "BOOT", value = base64gzip(file("${path.module}/../../app/containers/web.sh")) },
-      { name = "APP_PY", value = base64gzip(file("${path.module}/../../app/web/app.py")) },
-    ])
+    name         = "web"
+    image        = local.image["web"]
+    cpu          = 512
+    memory       = 1024
+    essential    = true
+    environment  = local.common_env
     portMappings = [{ containerPort = 80, protocol = "tcp" }]
   }])
 }

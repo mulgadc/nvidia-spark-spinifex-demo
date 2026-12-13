@@ -32,9 +32,8 @@ locals {
   infra = data.terraform_remote_state.infra.outputs
   ns    = local.infra.namespace
 
-  # Each container decodes its boot script from BOOT and runs it.
-  boot_cmd = ["sh", "-c", "printf '%s' \"$BOOT\" | base64 -d | gunzip > /boot.sh && exec sh /boot.sh"]
-  boot     = { for f in ["llm", "vision", "web"] : f => base64gzip(file("${path.module}/../../../app/containers/${f}.sh")) }
+  # The images hold the app, its packages and the models (containers/*/Dockerfile).
+  image = local.infra.images
 
   gpu_toleration = {
     key      = "nvidia.com/gpu"
@@ -124,25 +123,8 @@ resource "kubernetes_deployment_v1" "ollama" {
           effect   = local.gpu_toleration.effect
         }
         container {
-          name    = "ollama"
-          image   = "docker.io/library/debian:trixie-slim"
-          command = local.boot_cmd
-          env {
-            name  = "BOOT"
-            value = local.boot["llm"]
-          }
-          env {
-            name  = "OLLAMA_VERSION"
-            value = "v0.40.21"
-          }
-          env {
-            name  = "OLLAMA_SHA256"
-            value = "3c1ea88ea926ff2996ded5d2062a4fca3cccde198b2b3997603b10d121a8be67"
-          }
-          env {
-            name  = "LLM_MODEL"
-            value = local.infra.llm_model
-          }
+          name  = "ollama"
+          image = local.image["llm"]
           port {
             container_port = 11434
           }
@@ -199,9 +181,8 @@ resource "kubernetes_deployment_v1" "vision" {
           effect   = local.gpu_toleration.effect
         }
         container {
-          name    = "vision"
-          image   = "docker.io/library/python:3.13-slim-trixie"
-          command = local.boot_cmd
+          name  = "vision"
+          image = local.image["vision"]
           env {
             name  = "NVIDIA_VISIBLE_DEVICES"
             value = "all"
@@ -214,22 +195,6 @@ resource "kubernetes_deployment_v1" "vision" {
             secret_ref {
               name = kubernetes_secret_v1.app.metadata[0].name
             }
-          }
-          env {
-            name  = "BOOT"
-            value = local.boot["vision"]
-          }
-          env {
-            name  = "WORKER_PY"
-            value = base64gzip(file("${path.module}/../../../app/vision/worker.py"))
-          }
-          env {
-            name  = "YOLO_MODEL"
-            value = local.infra.yolo_model
-          }
-          env {
-            name  = "YOLO_CONFIG_DIR"
-            value = "/app/.config"
           }
           resources {
             requests = { cpu = "250m", memory = "2Gi" }
@@ -266,21 +231,12 @@ resource "kubernetes_deployment_v1" "web" {
           effect   = local.gpu_toleration.effect
         }
         container {
-          name    = "web"
-          image   = "docker.io/library/python:3.13-slim-trixie"
-          command = local.boot_cmd
+          name  = "web"
+          image = local.image["web"]
           env_from {
             secret_ref {
               name = kubernetes_secret_v1.app.metadata[0].name
             }
-          }
-          env {
-            name  = "BOOT"
-            value = local.boot["web"]
-          }
-          env {
-            name  = "APP_PY"
-            value = base64gzip(file("${path.module}/../../../app/web/app.py"))
           }
           port {
             container_port = 80

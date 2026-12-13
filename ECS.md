@@ -12,7 +12,7 @@ The pipeline runs as ECS tasks on `gb10` container instances. The tasks get the 
 | Results database | RDS PostgreSQL 18 (`db.t4g.micro`), in the private subnet |
 | Container instances | Two `gb10.large` instances from the ECS GPU image (tags `spinifex:managed-by=ecs`, `gpu-vendor=nvidia`) |
 
-Each task starts from a public base image (`debian:trixie-slim`, `python:3.13-slim-trixie`) and runs its script from `app/containers/`. The script installs the packages, writes the app code from the task environment, and starts the service.
+Each task runs an app image from GHCR (`ghcr.io/mulgadc/spark-demo-llm`, `-vision`, `-web`, tag `image_tag`). The images hold the packages, the models and the app code; the task environment holds only the configuration. To use your own registry, for example ECR, copy the images there and set `image_repository`.
 
 ## Deploy
 
@@ -31,7 +31,7 @@ tofu apply
 
 ## Check that both models use the GPU
 
-Each task writes its start log to `/var/log/boot.log` in the container. The vision log shows `cuda:0 (NVIDIA GB10)` when YOLO runs on the GPU.
+Each result page in the web app shows the GPU time of YOLO and the LLM time.
 
 ## Remove
 
@@ -46,4 +46,4 @@ tofu -chdir=terraform/ecs destroy -var-file=terraform.tfvars
 - **Instance role name.** Spinifex gives task roles only to a container instance whose role is named `ecsInstanceRole`. `ecs.tf` uses that name, so only one ECS deployment can exist in an account.
 - **Task DNS.** If an `awsvpc` task cannot resolve names, update Spinifex. Older versions did not give task interfaces a working resolver.
 - **Upstream gateway MAC.** On a new VPC, NAT and IGW egress can hang until the router learns the upstream gateway MAC. Add a static MAC binding on the VPC gateway port if egress does not work.
-- **Container logs.** The agent does not keep container output, so each task script writes `/var/log/boot.log` inside the container.
+- **Container logs.** The agent does not keep container output. Check the results in the web app.

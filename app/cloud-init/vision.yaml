@@ -30,35 +30,26 @@ write_files:
     permissions: "0644"
     encoding: gz+b64
     content: ${worker_py}
-  - path: /etc/systemd/system/spark-vision.service
-    content: |
-      [Unit]
-      Description=Spark demo vision worker
-      After=network-online.target
-      Wants=network-online.target
-      [Service]
-      User=spark
-      WorkingDirectory=/opt/spark-demo
-      EnvironmentFile=/etc/spark-demo/env
-      ExecStart=/opt/spark-demo/venv/bin/python -u /opt/spark-demo/worker.py
-      Restart=always
-      RestartSec=5
-      [Install]
-      WantedBy=multi-user.target
+  - path: /usr/local/lib/spark-demo/install/versions.env
+    permissions: "0644"
+    encoding: gz+b64
+    content: ${install_versions}
+  - path: /usr/local/lib/spark-demo/install/vision.sh
+    permissions: "0755"
+    encoding: gz+b64
+    content: ${install_script}
 runcmd:
   - set -e
-  # The NAT gateway can need a few seconds after the instance starts.
-  - timeout 300 sh -c 'until apt-get --error-on=any update; do sleep 5; done'
-  - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv libgl1 libglib2.0-0t64
+  # The demo AMI has the packages installed. On a plain Debian AMI, install them now.
+  - |
+    if [ ! -e /usr/local/lib/spark-demo/vision.installed ]; then
+      # The NAT gateway can need a few seconds after the instance starts.
+      timeout 300 sh -c 'until apt-get --error-on=any update; do sleep 5; done'
+      /usr/local/lib/spark-demo/install/vision.sh
+    fi
   - update-ca-certificates
-  - useradd --system --home-dir /opt/spark-demo --shell /usr/sbin/nologin spark
-  - python3 -m venv /opt/spark-demo/venv
-  # /tmp is tmpfs and counts against the instance memory; unpack the wheels on disk.
-  - mkdir -p /var/tmp/pip
-  - TMPDIR=/var/tmp/pip /opt/spark-demo/venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu130 torch==2.14.1 torchvision==0.29.1
-  - TMPDIR=/var/tmp/pip /opt/spark-demo/venv/bin/pip install --no-cache-dir ultralytics==8.4.233 boto3==1.44.23 "psycopg[binary]==3.3.10"
-  - chown -R spark:spark /opt/spark-demo
-  - chmod 0640 /etc/spark-demo/env
   - chgrp spark /etc/spark-demo/env
+  - chmod 0640 /etc/spark-demo/env
+  - chown spark:spark /opt/spark-demo/worker.py
   - systemctl daemon-reload
   - systemctl enable --now spark-vision.service
