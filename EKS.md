@@ -12,7 +12,7 @@ The pipeline runs as pods on an EKS managed node group of `gb10.large` GPU nodes
 | Vision worker | Deployment `vision`. It shares the GPU of the node through `runtimeClassName: nvidia` and `NVIDIA_VISIBLE_DEVICES=all` |
 | Web app | Deployment `web`, NodePort Service, Ingress (class `alb`) that the AWS Load Balancer Controller add-on turns into an internet-facing ALB |
 | Results database | RDS PostgreSQL 18 (`db.t4g.micro`), in the private subnet. It accepts connections from the private subnet |
-| DNS | ConfigMap `coredns-custom`: CoreDNS sends the database name to the VPC resolver `169.254.169.253` |
+| DNS | The nodes use the VPC resolver `169.254.169.253`, so CoreDNS resolves the database name with no added configuration |
 | Credentials | The pods use the node role. The node role has the bucket policies and the load balancer controller policy |
 
 Spinifex taints GPU nodes `nvidia.com/gpu=present:NoSchedule`, so every pod has a toleration for it.
@@ -50,12 +50,4 @@ tofu -chdir=terraform/eks destroy -var-file=terraform.tfvars
 - **Root disk.** The CUDA wheels, the images and the model do not fit in the 20 GiB default. The node group sets `disk_size = 40`.
 - **Node capacity.** A GB10 host with other instances may have room for only one `gb10.large` node. The default and the example set `node_count = 1`.
 - **Private endpoint subnet.** The nodes cannot reach a private endpoint in a different subnet. The cluster uses only the node subnet, so the endpoint is in the same subnet as the nodes.
-- **Node resolver.** The nodes use public DNS servers, so CoreDNS cannot resolve a name that only the VPC resolver knows. The `k8s` root adds the `coredns-custom` ConfigMap that forwards the database name to the VPC resolver, and restarts CoreDNS.
 - **GPU taint.** Pods without the toleration, for example metrics-server, stay Pending on a cluster with only GPU nodes. A namespace can then stay `Terminating` when you remove the workloads.
-- **Upstream gateway MAC.** Only on Spinifex releases without the nexthop MAC fix (mulgadc/spinifex#2167): on a new VPC, NAT egress can hang until the router learns the upstream gateway MAC. The symptom is that the node pods stay in `ContainerCreating`, because the node cannot pull the pause image. Add a static MAC binding on the VPC gateway port on the Spinifex host:
-
-  ```bash
-  ping -c 1 <lan-gateway-ip>
-  ip neigh show <lan-gateway-ip>      # gives the gateway MAC
-  sudo ovn-nbctl static-mac-binding-add gw-<vpc-id> <lan-gateway-ip> <gateway-mac>
-  ```
