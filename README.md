@@ -86,7 +86,7 @@ make push-images VERSION=v2 REGISTRY=ghcr.io/<you>/spark-demo
 
 Then set `image_repository = "ghcr.io/<you>/spark-demo"` and `image_tag = "v2"`.
 
-ECS can also pull from Spinifex ECR, as on AWS: create the repositories `spark-demo-llm`, `-vision` and `-web`, log Docker in with `aws ecr get-login-password`, push, and set `image_repository = "<gateway host:port>/spark-demo"`. The container instances pull with their instance role. EKS nodes on Spinifex do not pull from ECR yet, so use a public registry for EKS. The maintainers publish the prebuilt images with the `images` workflow (`.github/workflows/images.yml`) and the AMI with `make ami`.
+ECS and EKS can also pull from Spinifex ECR, as on AWS: create the repositories `spark-demo-llm`, `-vision` and `-web`, log Docker in with `aws ecr get-login-password`, push, and set `image_repository = "<gateway host:port>/spark-demo"`. The container instances and the EKS nodes pull with their instance role and need no image pull secret. The maintainers publish the prebuilt images with the `images` workflow (`.github/workflows/images.yml`) and the AMI with `make ami`.
 
 ## Deploy
 
