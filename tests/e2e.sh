@@ -99,7 +99,8 @@ test_mode() {
     tf "$root" apply -input=false -auto-approve "${vars[@]}" || { log "apply failed"; return 1; }
     if [ "$mode" = eks ]; then
         tf "$root/k8s" init -input=false >/dev/null || { log "k8s init failed"; return 1; }
-        tf "$root/k8s" apply -input=false -auto-approve || { log "k8s apply failed"; return 1; }
+        tf "$root/k8s" apply -input=false -auto-approve ||
+            { log "k8s apply failed"; return 1; }
     fi
     bucket=$(bucket_of "$root")
 
