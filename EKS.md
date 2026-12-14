@@ -23,7 +23,8 @@ EKS has two roots. The first makes the cluster, the node group and the database.
 
 ```bash
 sudo spx admin images import --name spinifex-rds-postgres-arm64
-# and the EKS GPU node image for arm64
+sudo spx admin images import --name spinifex-eks-node-gpu-arm64
+sudo spx admin images import --name spinifex-eks-node-arm64    # the EKS control plane
 
 cd terraform/eks
 cp terraform.tfvars.example terraform.tfvars    # then set your LAN addresses

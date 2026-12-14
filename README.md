@@ -43,10 +43,10 @@ tests/e2e.sh           deploys a mode, feeds sample images, checks the results, 
 |---|---|
 | RDS PostgreSQL (all modes) | `spinifex-rds-postgres-arm64` (`spx admin images import --name spinifex-rds-postgres-arm64`) |
 | EC2 instances | The demo AMI `spark-demo-v1-arm64` (see [EC2.md](EC2.md#import-the-demo-ami)) |
-| ECS container instances | The ECS GPU image for arm64 (tags `spinifex:managed-by=ecs`, `gpu-vendor=nvidia`) |
-| EKS nodes | The EKS GPU node image for arm64 (`ami_type = AL2023_ARM_64_NVIDIA`) |
+| ECS container instances | `spinifex-ecs-node-gpu-arm64` (`spx admin images import --name spinifex-ecs-node-gpu-arm64`) |
+| EKS nodes | `spinifex-eks-node-gpu-arm64` for the GPU nodes and `spinifex-eks-node-arm64` for the control plane (`spx admin images import --name <image>`) |
 
-The `gb10` instances use the host NVIDIA driver. No image has a driver.
+The `gb10` instances use the host NVIDIA driver. No image has a driver. The ECS and EKS images are in the `spx` image catalog of Spinifex dev builds from 2026-12-14 and of the releases after v1.27.0.
 
 ECS and EKS pull the app images from GHCR: `ghcr.io/mulgadc/spark-demo-llm`, `-vision` and `-web`. They hold the packages and the models, so a task starts without an install.
 
