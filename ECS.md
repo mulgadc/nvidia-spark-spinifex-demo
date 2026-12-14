@@ -18,7 +18,7 @@ Each task runs an app image from GHCR (`ghcr.io/mulgadc/spark-demo-llm`, `-visio
 
 ```bash
 sudo spx admin images import --name spinifex-rds-postgres-arm64
-# and the ECS GPU image for arm64
+sudo spx admin images import --name spinifex-ecs-node-gpu-arm64
 
 cd terraform/ecs
 cp terraform.tfvars.example terraform.tfvars    # then set your LAN addresses
